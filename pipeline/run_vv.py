@@ -145,8 +145,8 @@ def extract_unsatisfiable_classes(unsat_dump: Path, combined_output: str) -> lis
             rows = run_arq_json([unsat_dump], q).get("results", {}).get("bindings", [])
             for r in rows:
                 found.add(r["c"]["value"])
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[run_vv] WARNING: Could not query unsat dump via arq ({exc}); falling back to stderr parsing", file=sys.stderr)
     if not found:
         # Fallback: parse IRIs from ROBOT stderr lines mentioning unsatisfiable classes
         for match in re.findall(r"<([a-zA-Z][a-zA-Z0-9+.-]*://[^>\s]+)>", combined_output):
@@ -763,9 +763,13 @@ def run_pipeline(
                 timeout=full_timeout,
             )
             if p_lr.returncode != 0:
-                # If snapshot contains OWL-level contradiction (e.g. disjoint classes on data),
-                # still validate with SHACL on l4_raw so SHACL anti-collapse shapes fire cleanly.
-                l4_reasoned = l4_raw
+                l4_err = f"{p_lr.stdout}\n{p_lr.stderr}"
+                if "inconsistent" in l4_err.lower() or "unsatisfiable" in l4_err.lower():
+                    # Snapshot contains OWL-level contradiction (e.g. disjoint classes on data);
+                    # validate with SHACL on l4_raw so SHACL anti-collapse shapes fire cleanly.
+                    l4_reasoned = l4_raw
+                else:
+                    raise RuntimeError(f"L4 ABox reasoning failed unexpectedly: {l4_err.strip()}")
 
             p_sh = run_cmd(
                 [

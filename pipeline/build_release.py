@@ -93,7 +93,10 @@ def build_simple_jsonld(
       OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
       OPTIONAL { ?id rdfs:domain ?domain . FILTER(isIRI(?domain)) }
       OPTIONAL { ?id rdfs:range ?range . FILTER(isIRI(?range)) }
-      OPTIONAL { ?id rdfs:subPropertyOf ?subProp . FILTER(isIRI(?subProp) && ?subProp != ?id) }
+      OPTIONAL {
+        ?id rdfs:subPropertyOf ?subProp .
+        FILTER(isIRI(?subProp) && ?subProp != ?id && ?subProp != owl:topObjectProperty && ?subProp != owl:topDataProperty)
+      }
     }
     ORDER BY ?id
     """
@@ -279,11 +282,16 @@ def build_release(
     # Validate all 3 release artifacts with Apache Jena riot before stamping dist/manifest.sha256
     run_cmd(["riot", "--validate", str(base_out), str(full_out), str(simple_out)])
 
+    def _rel_or_abs(fp: Path) -> str:
+        try:
+            return fp.relative_to(root).as_posix()
+        except ValueError:
+            return fp.as_posix()
+
     dist_manifest_entries: list[Path] = [base_out, full_out, simple_out, vv_manifest_path]
     manifest_lines: list[str] = []
-    for fp in sorted(dist_manifest_entries, key=lambda p: p.relative_to(root).as_posix()):
-        rel = fp.relative_to(root).as_posix()
-        manifest_lines.append(f"{sha256_file(fp)}  {rel}")
+    for fp in sorted(dist_manifest_entries, key=_rel_or_abs):
+        manifest_lines.append(f"{sha256_file(fp)}  {_rel_or_abs(fp)}")
     (out_dir / "manifest.sha256").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
 
     print(f"[build_release] SUCCESS: Built and validated 3 release artifacts in {out_dir}")

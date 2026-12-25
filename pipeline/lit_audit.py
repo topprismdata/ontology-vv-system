@@ -640,7 +640,12 @@ def render_markdown_report(report: dict[str, Any]) -> str:
         lines.append("| 级别 | 规则 | 目标实体 | 说明 | 文献依据 |")
         lines.append("|---|---|---|---|---|")
         for f in report["l5a_findings"]:
-            c_str = ", ".join(f"[{c['key']} p.{c['pages']}]" for c in f.get("citations", [])) or "—"
+            c_parts = []
+            for c in f.get("citations", []):
+                pg = str(c.get("pages", ""))
+                pg_fmt = f"p.{pg}" if (pg and pg[0].isdigit()) else pg
+                c_parts.append(f"[{c['key']} {pg_fmt}]".strip())
+            c_str = ", ".join(c_parts) or "—"
             lines.append(f"| `{f['severity']}` | `{f['rule']}` | `{f['target_iri']}` | {f['message']} | {c_str} |")
         lines.append("")
 

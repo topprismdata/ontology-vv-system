@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
@@ -72,6 +73,9 @@ class OpenAICompatibleReviewer:
         timeout_sec: int = 60,
     ) -> None:
         self.api_base = (api_base or os.environ.get("OVV_LLM_API_BASE", "https://api.openai.com/v1")).rstrip("/")
+        parsed_url = urllib.parse.urlparse(self.api_base)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            raise ValueError(f"Invalid OVV_LLM_API_BASE URL (only http/https allowed): {self.api_base!r}")
         self.api_key = api_key or os.environ.get("OVV_LLM_API_KEY", "")
         self.model = model or os.environ.get("OVV_LLM_MODEL", "gpt-4o-mini")
         self.timeout_sec = timeout_sec
