@@ -12,7 +12,7 @@
 # 1. 构建镜像（含 Jena SHA-512 校验与工具链构建期自检）
 make docker-build
 
-# 2. 运行 10 项红蓝对抗沙箱自证套件（强制 --network none）
+# 2. 运行 12 项红蓝对抗沙箱自证套件（强制 --network none）
 make docker-test-self
 
 # 3. 运行 prism-ontology PR 快速门禁（L1–L3）

@@ -59,7 +59,11 @@ def run_cmd(cmd: list[str], stdout_path: Path | None = None) -> subprocess.Compl
     return proc
 
 
-def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
+def build_simple_jsonld(
+    inferred_ttl: Path,
+    output_path: Path,
+    owned_prefixes: tuple[str, ...] = (),
+) -> None:
     """Build a valid W3C JSON-LD flattened class & property dictionary via Jena arq."""
     q_classes = """
     PREFIX owl: <http://www.w3.org/2002/07/owl#>
@@ -81,7 +85,7 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
     PREFIX owl: <http://www.w3.org/2002/07/owl#>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-    SELECT DISTINCT ?id ?ptype ?label ?comment ?domain ?range WHERE {
+    SELECT DISTINCT ?id ?ptype ?label ?comment ?domain ?range ?subProp WHERE {
       ?id a ?ptype .
       FILTER(?ptype IN (owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty))
       FILTER(isIRI(?id))
@@ -89,6 +93,7 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
       OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
       OPTIONAL { ?id rdfs:domain ?domain . FILTER(isIRI(?domain)) }
       OPTIONAL { ?id rdfs:range ?range . FILTER(isIRI(?range)) }
+      OPTIONAL { ?id rdfs:subPropertyOf ?subProp . FILTER(isIRI(?subProp) && ?subProp != ?id) }
     }
     ORDER BY ?id
     """
@@ -97,6 +102,8 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
     )
     for row in run_arq_json([inferred_ttl], q_classes).get("results", {}).get("bindings", []):
         cid = row["id"]["value"]
+        if owned_prefixes and not cid.startswith(owned_prefixes):
+            continue
         cls_agg[cid]  # ensure key
         if "label" in row:
             cls_agg[cid]["label"].add(row["label"]["value"])
@@ -108,6 +115,8 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
     prop_agg: dict[str, dict[str, Any]] = {}
     for row in run_arq_json([inferred_ttl], q_props).get("results", {}).get("bindings", []):
         pid = row["id"]["value"]
+        if owned_prefixes and not pid.startswith(owned_prefixes):
+            continue
         if pid not in prop_agg:
             prop_agg[pid] = {
                 "ptype": row["ptype"]["value"].rsplit("#", 1)[-1],
@@ -115,6 +124,7 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
                 "comment": set(),
                 "domain": set(),
                 "range": set(),
+                "subPropertyOf": set(),
             }
         if "label" in row:
             prop_agg[pid]["label"].add(row["label"]["value"])
@@ -124,6 +134,8 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
             prop_agg[pid]["domain"].add(row["domain"]["value"])
         if "range" in row:
             prop_agg[pid]["range"].add(row["range"]["value"])
+        if "subProp" in row:
+            prop_agg[pid]["subPropertyOf"].add(row["subProp"]["value"])
 
     graph_items: list[dict[str, Any]] = []
     for cid in sorted(cls_agg.keys()):
@@ -145,6 +157,7 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
             "comment": sorted(p["comment"]),
             "domain": sorted(p["domain"]),
             "range": sorted(p["range"]),
+            "subPropertyOf": sorted(p["subPropertyOf"]),
         }
         graph_items.append(entry)
 
@@ -157,6 +170,7 @@ def build_simple_jsonld(inferred_ttl: Path, output_path: Path) -> None:
             "parent": {"@id": "rdfs:subClassOf", "@type": "@id"},
             "domain": {"@id": "rdfs:domain", "@type": "@id"},
             "range": {"@id": "rdfs:range", "@type": "@id"},
+            "subPropertyOf": {"@id": "rdfs:subPropertyOf", "@type": "@id"},
         },
         "@graph": graph_items,
     }
@@ -258,8 +272,9 @@ def build_release(
         run_cmd(merge_cmd)
         run_cmd(["riot", "--formatted=TURTLE", str(base_raw)], stdout_path=base_out)
 
+    owned_prefixes = tuple(cfg.get("owned_namespace_prefixes") or [])
     run_cmd(["riot", "--formatted=TURTLE", str(inferred_ttl)], stdout_path=full_out)
-    build_simple_jsonld(inferred_ttl, simple_out)
+    build_simple_jsonld(inferred_ttl, simple_out, owned_prefixes=owned_prefixes)
 
     # Validate all 3 release artifacts with Apache Jena riot before stamping dist/manifest.sha256
     run_cmd(["riot", "--validate", str(base_out), str(full_out), str(simple_out)])

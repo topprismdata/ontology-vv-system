@@ -29,7 +29,7 @@ ontology-vv-system/
 ├── tests/
 │   ├── hygiene/              # 仿 FIBO 的 SPARQL 卫生测试（error_*.rq, warn_*.rq）
 │   ├── cq/                   # Competency Questions（golden_facts.ttl + *.rq + *.expected.json）
-│   └── self_test_fixtures/   # 流水线红蓝对抗自证夹具（全沙箱隔离，共 10 项场景）
+│   └── self_test_fixtures/   # 流水线红蓝对抗自证夹具（全沙箱隔离，共 12 项场景）
 ├── pipeline/
 │   ├── run_vv.py             # 主调度入口 + 离线导入白名单门控 + 自测沙箱调度
 │   ├── triage.py             # SHACL 违例归因器（兼容具名与匿名 sh:PropertyShape）
@@ -55,7 +55,7 @@ ontology-vv-system/
 
 | 层级 | 执行工具与精确动作 | 阻断条件 | 退出码 |
 | :--- | :--- | :--- | :--- |
-| **L1 静态层** | 1. 仅扫描白名单路径（`modules/*.ttl`、`shapes/*.ttl`、`imports/mirrors/*.ttl`、CQ 夹具、`--data`），严禁扫入 `tests/self_test_fixtures/`；若 `modules/` 为空立即阻断<br>2. 逐文件 `riot --validate` 校验语法并统计 `ERROR` 数<br>3. 静态 `owl:imports` 离线白名单预检：用 `arq` 抽出所有 `owl:imports` IRI，校验全部映射于 `imports/catalog-v001.xml` 且本地文件存在<br>4. 将所有 `modules/*.ttl` 合并传入单个 `arq --data ...` 调用（严格在 L2 推理前执行），依次运行 `tests/hygiene/error_*.rq` 与 `warn_*.rq` | 任意语法 `ERROR`、空 `modules/`、未映射 `owl:imports` 或任意 `error_*.rq` 返回非空结果 | `10` |
+| **L1 静态层** | 1. 仅扫描白名单路径（`modules/*.ttl`、`shapes/*.ttl`、`imports/mirrors/*.ttl`、CQ 夹具、`--data`），严禁扫入 `tests/self_test_fixtures/`；若 `modules/` 为空立即阻断<br>2. 单 JVM 白名单批量 `riot --validate` 校验语法并统计 `ERROR` 数<br>3. 静态 `owl:imports` 离线白名单预检：用 `arq` 抽出所有模块、镜像与夹具中的 `owl:imports` IRI，校验全部映射于 `imports/catalog-v001.xml` 且本地文件存在<br>4. 将所有 `modules/*.ttl` 合并传入单个 `arq --data ...` 调用（严格在 L2 推理前执行），依次运行 `tests/hygiene/error_*.rq` 与 `warn_*.rq`（若配置 `owned_namespace_prefixes`，非循环规则仅过滤归属自有命名空间的实体） | 任意语法 `ERROR`、空 `modules/`、未映射 `owl:imports` 或任意 `error_*.rq` 返回非空结果 | `10` |
 | **L2 逻辑层** | 1. 核心模块强检：对 `core_modules` 强制执行 `robot --catalog <cat> merge --include-annotations true` + `robot reason --reasoner HermiT`（绝不降级）<br>2. 全量模块合并：`robot --catalog <cat> merge --include-annotations true` 合并全部 `modules/*.ttl`<br>3. 全量推理：默认 `HermiT`；若 `--mode pr` 超时（`pr_hermit_timeout_sec`），降级 `ELK` 并调用 `robot validate-profile --profile EL` 精确统计 `ignored_axioms_count`<br>4. 按 `l2_axiom_generators` 与 `--include-indirect true` 物化输出 `reports/inferred_merged.ttl`，并以 `robot measure --metrics essential --format json` 采集实时指标；若发现不可满足类，额外提取具体 IRI 列表 | 逻辑不一致 或 不可满足类数量 `> 0` | `20` |
 | **L3 业务层** | 1. 将 `inferred_merged.ttl` 与 `cq_fixture` 合并，执行 `robot reason`（`abox_axiom_generators` + `--include-indirect true`）物化 ABox 推理闭包<br>2. `arq --results=JSON` 执行 `tests/cq/*.rq`：`ASK` 校验 `{"boolean": ...}`；`SELECT` 必须含 `ORDER BY`、严禁返回 Blank Node（`type == "bnode"` 直接判失败），并与 `*.expected.json`（规范化 W3C SPARQL JSON Results）精确比对 | 任意 CQ 断言失败、缺少 `ORDER BY` 或返回 Blank Node | `30` |
 | **L4 数据层** | （`--mode full` 或显式传入 `--data` 时执行；`--mode full` 缺失数据文件返回 `99`）<br>1. `riot --output=TURTLE` 将 `shapes/*.ttl` 合并为单文件；将 `inferred_merged.ttl` + `--data` 合并并物化 ABox 推理闭包（保障 `rdfs:subPropertyOf` / `rdfs:subClassOf` 在 SHACL 校验前生效）<br>2. 执行 `shacl validate --shapes <merged_shapes> --data <reasoned_data> > reports/shacl_report.ttl`（不依赖 Jena 5.2.0 退出码，仅非 0 且无合法报告时判工具崩溃 `99`）<br>3. `triage.py` 用 `arq --results=JSON` 解析 `shacl_report.ttl`（联合 `merged_shapes` + `reasoned_data` 同时兼容具名与匿名 `sh:PropertyShape`），按 `(shape, target_class)` 分组统计 `COUNT(DISTINCT focusNode where sh:Violation) / COUNT(DISTINCT inst where rdf:type/rdfs:subClassOf* target_class)`：`total == 0` 标 `DATA_QUALITY_OR_ETL`，否则 `> 0.15` 标 `SUSPECT_SCHEMA_TOO_STRICT`，`<= 0.15` 标 `DATA_QUALITY_OR_ETL` | 存在 `sh:Violation` 级别违例（仅 `sh:Warning` / `sh:Info` 时记录告警、不阻断，返回 `0`） | `40` |
@@ -129,20 +129,22 @@ ontology-vv-system/
 防绕过门禁：仅当 `vv_report.json` 中 **`exit_code == 0` 且 `mode == "full"` 且 `L2_reason.elk_fallback == false` 且 `reports/manifest.sha256` 中全部源码/报告哈希重验通过** 时才允许执行（否则拒绝发版并返回退出码 `99`）。输出至 `dist/`：
 1. `ontology-base.ttl`：`robot --catalog <cat> merge --collapse-import-closure false --include-annotations true` 仅合并自有 `modules/*.ttl` 原生公理，并通过 `riot --formatted=TURTLE` 规范化输出。
 2. `ontology-full.ttl`：基于通过校验的 `reports/inferred_merged.ttl` 经 `riot --formatted=TURTLE` 规范化输出（供 GraphDB / Fuseki 加载）。
-3. `ontology-simple.jsonld`：带标准 W3C `@context` 的合法 JSON-LD（必须通过 `riot --validate`），含排序后的 `classes` 与 `properties` 数组（字段：`@id`, `@type`, `label`, `comment`, `parent`, `domain`, `range`），供前端与 AI Agent Prompt 直接消费。
+3. `ontology-simple.jsonld`：带标准 W3C `@context` 与排序后 `@graph` 数组的合法 JSON-LD（必须通过 `riot --validate`），以 `@type` 区分 `owl:Class`（含 `@id`, `@type`, `label`, `comment`, `parent`）与属性（含 `@id`, `@type`, `label`, `comment`, `domain`, `range`, `subPropertyOf`），并按 `owned_namespace_prefixes` 过滤掉外部桩类，供前端与 AI Agent Prompt 直接消费。
 
-## 8. 验收标准（`make docker-test-self` 10 项红蓝对抗自证）
-交付前必须在 `--network none` 断网容器内跑通 `make docker-test-self`，覆盖以下 10 项沙箱隔离场景且全部通过：
+## 8. 验收标准（`make docker-test-self` 12 项红蓝对抗自证）
+交付前必须在 `--network none` 断网容器内跑通 `make docker-test-self`，覆盖以下 12 项沙箱隔离场景且全部通过：
 1. `positive_case` → 退出码 `0`，成功生成 `vv_report.json`、`reports/manifest.sha256` 及 `dist/` 下 3 套经 `riot --validate` 通过的发版产物 + `dist/manifest.sha256`。
 2. `negative_l1_syntax`（损坏 Turtle 语法）→ 退出码 `10`，`syntax_errors >= 1`。
-3. `negative_l1_hygiene`（类缺失 `rdfs:label` 及循环子类）→ 退出码 `10`。
+3. `negative_l1_hygiene`（类缺失 `rdfs:label` 及循环子类）→ 退出码 `10`，同时命中 `error_missing_label.rq` 与 `error_circular_subclass.rq`。
 4. `negative_l1_unmapped_import`（声明未登记在 `catalog-v001.xml` 的外部 `owl:imports`）→ 退出码 `10`（离线拦截，零外网调用）。
 5. `negative_l2_unsat`（两互斥类共同子类）→ 退出码 `20`，`unsatisfiable_classes` 非空且含该类 IRI。
 6. `negative_l2_inconsistent`（个体同属两个 `owl:disjointWith` 类）→ 退出码 `20`，`consistent == false`。
 7. `negative_l3_cq_ask`（破坏 `ASK` 断言）→ 退出码 `30`。
-8. `negative_l3_cq_select`（`SELECT` 结果不匹配 + Blank Node 拦截）→ 退出码 `30`。
+8. `negative_l3_cq_select`（`SELECT` 结果含 Blank Node 拦截）→ 退出码 `30`，失败原因明确含 `Blank node`。
 9. `negative_l4_shacl_schema`（10 个实例中 3 个缺必填属性，比率 `0.30 > 0.15`）→ 退出码 `40`，`attribution == "SUSPECT_SCHEMA_TOO_STRICT"`。
-10. `negative_l4_shacl_data`（10 个实例中 1 个缺必填属性，比率 `0.10 <= 0.15`）→ 退出码 `40`，`attribution == "DATA_QUALITY_OR_ETL"`；另含 `positive_l4_warning_only`（仅 `sh:Warning` → 退出码 `0`）与 `negative_sys_error`（缺数据文件 → 退出码 `99`）。
+10. `negative_l4_shacl_data`（10 个实例中 1 个缺必填属性，比率 `0.10 <= 0.15`）→ 退出码 `40`，`attribution == "DATA_QUALITY_OR_ETL"`。
+11. `positive_l4_warning_only`（仅触发 `sh:Warning`，0 条 `sh:Violation`）→ 退出码 `0`，`L4_shacl.status == "PASS"` 且 `warnings >= 1`。
+12. `negative_sys_error`（`full` 模式缺失数据快照文件）→ 退出码 `99`，`system_error` 非空。
 
 ## 9. 禁止事项（Guardrails）
 - 禁止在脚本中硬编码统计数字，所有指标必须由 ROBOT / Jena 实时计算解析。

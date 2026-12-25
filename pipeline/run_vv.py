@@ -333,8 +333,13 @@ def run_pipeline(
             exit_code = EXIT_L1_STATIC
             return exit_code
 
-        # 1.2 Offline owl:imports whitelist check against imports/catalog-v001.xml
+        # 1.2 Offline owl:imports whitelist check against imports/catalog-v001.xml (modules + mirrors + fixtures)
         catalog_map = parse_xml_catalog(catalog_path)
+        import_scan_files: list[Path] = list(module_files) + list(mirror_files)
+        if cq_fixture and cq_fixture.is_file():
+            import_scan_files.append(cq_fixture)
+        if effective_data and effective_data.is_file() and effective_data not in import_scan_files:
+            import_scan_files.append(effective_data)
         q_imports = """
         PREFIX owl: <http://www.w3.org/2002/07/owl#>
         SELECT DISTINCT ?imp WHERE {
@@ -343,7 +348,7 @@ def run_pipeline(
         }
         ORDER BY ?imp
         """
-        imp_rows = run_arq_json(module_files, q_imports).get("results", {}).get("bindings", [])
+        imp_rows = run_arq_json(import_scan_files, q_imports).get("results", {}).get("bindings", [])
         unmapped: list[str] = []
         for row in imp_rows:
             iri = row["imp"]["value"]
@@ -357,6 +362,7 @@ def run_pipeline(
             return exit_code
 
         # 1.3 Multi-module SPARQL hygiene tests (executed BEFORE reasoning on merged modules/*.ttl)
+        owned_prefixes = tuple(cfg.get("owned_namespace_prefixes") or [])
         for rq in hygiene_files:
             if not (rq.name.startswith("error_") or rq.name.startswith("warn_")):
                 continue
@@ -371,6 +377,11 @@ def run_pipeline(
                         if vars_list and vars_list[0] in row
                     }
                 )
+                # Filter non-cycle hygiene rules to owned_namespace_prefixes when configured
+                if owned_prefixes and "circular" not in rq.name:
+                    entities = [e for e in entities if e.startswith(owned_prefixes)]
+                if not entities:
+                    continue
                 entry = {"rule": rq.name, "entities": entities}
                 if rq.name.startswith("error_"):
                     l1["hygiene_errors"].append(entry)
@@ -512,11 +523,14 @@ def run_pipeline(
                         "json",
                         "--output",
                         str(metrics_path),
+                        "convert",
                         "--output",
                         str(all_merged),
                     ]
                 )
-                run_cmd(elk_merge_cmd, timeout=full_timeout)
+                p_em = run_cmd(elk_merge_cmd, timeout=full_timeout)
+                if p_em.returncode != 0:
+                    raise RuntimeError(f"ROBOT ELK fallback merge/measure failed: {p_em.stderr.strip()}")
 
                 elk_prof = rep_dir / "elk_profile_violations.txt"
                 p_vp = run_cmd(
@@ -607,6 +621,8 @@ def run_pipeline(
                 p_abox = run_cmd(
                     [
                         "robot",
+                        "--catalog",
+                        str(catalog_path),
                         "reason",
                         "--reasoner",
                         "HermiT",
@@ -730,6 +746,8 @@ def run_pipeline(
             p_lr = run_cmd(
                 [
                     "robot",
+                    "--catalog",
+                    str(catalog_path),
                     "reason",
                     "--reasoner",
                     "HermiT",
@@ -832,7 +850,9 @@ def run_self_tests(repo_root: Path) -> int:
             "name": "negative_l1_hygiene",
             "mode": "pr",
             "expected_rc": EXIT_L1_STATIC,
-            "assert_fn": lambda rep: len(rep["stages"]["L1_static"]["hygiene_errors"]) >= 1,
+            "assert_fn": lambda rep: {
+                e["rule"] for e in rep["stages"]["L1_static"]["hygiene_errors"]
+            }.issuperset({"error_missing_label.rq", "error_circular_subclass.rq"}),
         },
         {
             "name": "negative_l1_unmapped_import",
@@ -862,7 +882,10 @@ def run_self_tests(repo_root: Path) -> int:
             "name": "negative_l3_cq_select",
             "mode": "pr",
             "expected_rc": EXIT_L3_CQ,
-            "assert_fn": lambda rep: len(rep["stages"]["L3_cq"]["failed_cases"]) >= 1,
+            "assert_fn": lambda rep: any(
+                "Blank node" in fc.get("reason", "")
+                for fc in rep["stages"]["L3_cq"]["failed_cases"]
+            ),
         },
         {
             "name": "negative_l4_shacl_schema",
