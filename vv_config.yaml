@@ -1,0 +1,22 @@
+schema_version: "2.0.0"
+ontology_name: "prism-ontology"
+ontology_version: "0.1.0-rc4"
+owned_namespace_prefixes:
+  - "prism://ontology/"
+core_modules:
+  - "modules/core.ttl"
+extension_modules:
+  - "modules/outlet.ttl"
+  - "modules/insight-artifact.ttl"
+  - "modules/sales-visit.ttl"
+catalog_path: "imports/catalog-v001.xml"
+shapes_dir: "shapes"
+hygiene_dir: "tests/hygiene"
+cq_dir: "tests/cq"
+cq_fixture: "tests/cq/golden_facts.ttl"
+default_data_snapshot: "data/snapshot.ttl"
+pr_hermit_timeout_sec: 90
+full_hermit_timeout_sec: 300
+shacl_schema_suspect_threshold: 0.15
+l2_axiom_generators: "SubClass EquivalentClass DisjointClasses SubObjectProperty InverseObjectProperties ObjectPropertyDomain ObjectPropertyRange"
+abox_axiom_generators: "SubClass ClassAssertion PropertyAssertion"

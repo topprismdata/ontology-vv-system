@@ -1,0 +1,15 @@
+PREFIX prism-core: <prism://ontology/core/>
+PREFIX prism-outlet: <prism://ontology/outlet/>
+
+# CQ-002: 上海城区餐饮品牌网点数排行
+SELECT ?brandName (COUNT(?o) AS ?cnt) WHERE {
+  ?o a prism-outlet:Outlet ;
+     prism-outlet:belongsToBrand ?b ;
+     prism-outlet:locatedInAdministrativeRegion ?r ;
+     prism-outlet:hasChannelType ?c .
+  ?b prism-core:hasName ?brandName .
+  ?r prism-core:hasName "上海城区" .
+  ?c prism-core:hasName "餐饮" .
+}
+GROUP BY ?brandName
+ORDER BY DESC(?cnt) ?brandName

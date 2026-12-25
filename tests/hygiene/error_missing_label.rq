@@ -1,0 +1,15 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# Error: 每个具名非废弃 OWL 类必须至少有一个非空 rdfs:label 字面量（推理前对合并源码执行）
+SELECT DISTINCT ?class WHERE {
+  ?class a owl:Class .
+  FILTER(isIRI(?class))
+  FILTER(?class != owl:Thing && ?class != owl:Nothing)
+  FILTER NOT EXISTS { ?class owl:deprecated true }
+  FILTER NOT EXISTS {
+    ?class rdfs:label ?label .
+    FILTER(isLiteral(?label) && REGEX(STR(?label), "\\S"))
+  }
+}
+ORDER BY ?class

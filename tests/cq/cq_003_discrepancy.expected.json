@@ -1,0 +1,8 @@
+{
+  "vars": ["name"],
+  "rows": [
+    {
+      "name": {"type": "literal", "value": "异动网红快餐店"}
+    }
+  ]
+}

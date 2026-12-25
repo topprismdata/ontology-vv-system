@@ -1,0 +1,13 @@
+PREFIX prism-core: <prism://ontology/core/>
+PREFIX prism-outlet: <prism://ontology/outlet/>
+
+# CQ-001: 浦西大区的美宜佳门店清单
+SELECT ?outlet ?name WHERE {
+  ?outlet a prism-outlet:Outlet ;
+          prism-core:hasName ?name ;
+          prism-outlet:belongsToBrand ?b ;
+          prism-outlet:coveredBySalesTerritory ?t .
+  ?b prism-core:hasName "美宜佳" .
+  ?t prism-core:hasName "浦西大区" .
+}
+ORDER BY ?outlet

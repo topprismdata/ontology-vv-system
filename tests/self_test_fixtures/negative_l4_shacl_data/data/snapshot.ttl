@@ -1,0 +1,12 @@
+@prefix ex: <http://example.org/ovv/core#> .
+@prefix ext: <http://example.org/ovv/ext#> .
+<urn:outlet:01> a ext:Outlet ; ex:hasName "Store 1" ; ex:hasCode "S01" .
+<urn:outlet:02> a ext:Outlet ; ex:hasName "Store 2" ; ex:hasCode "S02" .
+<urn:outlet:03> a ext:Outlet ; ex:hasName "Store 3" ; ex:hasCode "S03" .
+<urn:outlet:04> a ext:Outlet ; ex:hasName "Store 4" ; ex:hasCode "S04" .
+<urn:outlet:05> a ext:Outlet ; ex:hasName "Store 5" ; ex:hasCode "S05" .
+<urn:outlet:06> a ext:Outlet ; ex:hasName "Store 6" ; ex:hasCode "S06" .
+<urn:outlet:07> a ext:Outlet ; ex:hasName "Store 7" ; ex:hasCode "S07" .
+<urn:outlet:08> a ext:Outlet ; ex:hasName "Store 8" ; ex:hasCode "S08" .
+<urn:outlet:09> a ext:Outlet ; ex:hasName "Store 9" ; ex:hasCode "S09" .
+<urn:outlet:10> a ext:Outlet ; ex:hasCode "S10" .

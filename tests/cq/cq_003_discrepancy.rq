@@ -1,0 +1,15 @@
+PREFIX prism-core: <prism://ontology/core/>
+PREFIX prism-outlet: <prism://ontology/outlet/>
+PREFIX prism-metric: <prism://ontology/metric/>
+
+# CQ-003: 多维指标背离检测（高客流 >= 5000 且低评分 <= 3.0）
+SELECT ?name WHERE {
+  ?o a prism-outlet:Outlet ;
+     prism-core:hasName ?name .
+  ?obs a prism-outlet:OutletObservation ;
+       prism-outlet:observesOutlet ?o ;
+       prism-metric:WeekendTraffic ?traffic ;
+       prism-metric:DianpingRating ?rating .
+  FILTER(?traffic >= 5000 && ?rating <= 3.0)
+}
+ORDER BY ?name

@@ -1,0 +1,21 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <http://example.org/ovv/core#> .
+@prefix ext: <http://example.org/ovv/ext#> .
+
+<http://example.org/ovv/ext> a owl:Ontology ;
+    owl:imports <http://example.org/ovv/core> ;
+    rdfs:label "SelfTest Extension"@en ;
+    rdfs:comment "Domain extension module."@en .
+
+ext:Outlet a owl:Class ;
+    rdfs:subClassOf ex:Place ;
+    rdfs:label "Outlet"@en ;
+    rdfs:comment "Commercial retail outlet."@en .
+
+ext:Cafe a owl:Class ;
+    rdfs:subClassOf ext:Outlet ;
+    rdfs:label "Cafe"@en ;
+    rdfs:comment "Coffee shop outlet."@en .
+
+ext:BrokenClass a owl:Class ; rdfs:label "Broken" @@@ SYNTAX_ERROR

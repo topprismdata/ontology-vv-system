@@ -1,0 +1,18 @@
+schema_version: "2.0.0"
+ontology_name: "selftest-ontology"
+ontology_version: "0.1.0"
+core_modules:
+  - "modules/core.ttl"
+extension_modules:
+  - "modules/domain_ext.ttl"
+catalog_path: "imports/catalog-v001.xml"
+shapes_dir: "shapes"
+hygiene_dir: "tests/hygiene"
+cq_dir: "tests/cq"
+cq_fixture: "tests/cq/facts.ttl"
+default_data_snapshot: "data/snapshot.ttl"
+pr_hermit_timeout_sec: 60
+full_hermit_timeout_sec: 120
+shacl_schema_suspect_threshold: 0.15
+l2_axiom_generators: "SubClass EquivalentClass DisjointClasses SubObjectProperty InverseObjectProperties ObjectPropertyDomain ObjectPropertyRange"
+abox_axiom_generators: "SubClass ClassAssertion PropertyAssertion"

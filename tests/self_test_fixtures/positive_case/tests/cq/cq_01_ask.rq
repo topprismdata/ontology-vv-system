@@ -1,0 +1,4 @@
+PREFIX ex: <http://example.org/ovv/core#>
+ASK WHERE {
+  <urn:outlet:1> a ex:Place .
+}

@@ -1,0 +1,6 @@
+PREFIX ex: <http://example.org/ovv/core#>
+PREFIX ext: <http://example.org/ovv/ext#>
+SELECT ?o ?name WHERE {
+  ?o a ext:Outlet ; ex:hasName ?name .
+}
+ORDER BY ?o

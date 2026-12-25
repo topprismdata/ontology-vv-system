@@ -1,0 +1,29 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <http://example.org/ovv/core#> .
+
+<http://example.org/ovv/core> a owl:Ontology ;
+    rdfs:label "SelfTest Core"@en ;
+    rdfs:comment "Core ontology for V&V self-test harness."@en .
+
+ex:Entity a owl:Class ;
+    rdfs:label "Entity"@en ;
+    rdfs:comment "Top-level domain entity."@en .
+
+ex:Place a owl:Class ;
+    rdfs:subClassOf ex:Entity ;
+    rdfs:label "Place"@en ;
+    rdfs:comment "Physical location."@en .
+
+ex:hasName a owl:DatatypeProperty ;
+    rdfs:domain ex:Entity ;
+    rdfs:range xsd:string ;
+    rdfs:label "hasName"@en ;
+    rdfs:comment "Human-readable name."@en .
+
+ex:hasCode a owl:DatatypeProperty ;
+    rdfs:domain ex:Entity ;
+    rdfs:range xsd:string ;
+    rdfs:label "hasCode"@en ;
+    rdfs:comment "Unique identifier code."@en .

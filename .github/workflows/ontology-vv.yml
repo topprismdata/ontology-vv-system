@@ -1,0 +1,68 @@
+name: Ontology V&V Pipeline
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '0 2 * * *' # Nightly full build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build V&V Docker image
+        run: docker build -t ontology-vv:local .
+
+      - name: Run Offline Self-Test Harness (Red/Blue Adversarial Suite)
+        run: >
+          docker run --rm --network none --hostname localhost
+          -u "$(id -u):$(id -g)"
+          -v "${{ github.workspace }}:/workspace"
+          ontology-vv:local make test-self
+
+      - name: Run PR Gate (Offline)
+        if: github.event_name == 'pull_request'
+        run: >
+          docker run --rm --network none --hostname localhost
+          -u "$(id -u):$(id -g)"
+          -v "${{ github.workspace }}:/workspace"
+          ontology-vv:local make verify-pr
+
+      - name: Run Full Gate & Build Release (Main / Nightly / Manual, Offline)
+        if: github.event_name != 'pull_request'
+        run: |
+          docker run --rm --network none --hostname localhost \
+            -u "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/workspace" \
+            ontology-vv:local make verify-full
+          docker run --rm --network none --hostname localhost \
+            -u "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/workspace" \
+            ontology-vv:local make build-release
+          docker run --rm --network none --hostname localhost \
+            -u "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/workspace" \
+            ontology-vv:local sh -c "riot --validate dist/ontology-base.ttl dist/ontology-full.ttl dist/ontology-simple.jsonld"
+
+      - name: Upload V&V Audit & Release Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ontology-vv-artifacts
+          path: |
+            reports/vv_report.json
+            reports/manifest.sha256
+            reports/inferred_merged.ttl
+            reports/shacl_report.ttl
+            dist/
+          if-no-files-found: warn

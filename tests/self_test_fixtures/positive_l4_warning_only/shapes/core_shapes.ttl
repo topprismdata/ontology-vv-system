@@ -1,0 +1,13 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <http://example.org/ovv/core#> .
+@prefix ext: <http://example.org/ovv/ext#> .
+
+ext:OutletWarningShape a sh:NodeShape ;
+    sh:targetClass ext:Outlet ;
+    sh:property [
+        sh:path ex:hasCode ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "Outlet should provide ex:hasCode (Warning only)"@en ;
+    ] .

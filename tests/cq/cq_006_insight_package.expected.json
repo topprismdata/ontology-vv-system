@@ -1,0 +1,9 @@
+{
+  "vars": ["analysisId", "claimName"],
+  "rows": [
+    {
+      "analysisId": {"type": "literal", "value": "ANALYSIS-CQ-010"},
+      "claimName": {"type": "literal", "value": "上海市餐饮品牌集中度分析主张"}
+    }
+  ]
+}

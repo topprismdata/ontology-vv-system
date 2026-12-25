@@ -1,0 +1,13 @@
+{
+  "vars": ["brandName", "cnt"],
+  "rows": [
+    {
+      "brandName": {"type": "literal", "value": "瑞幸咖啡"},
+      "cnt": {"type": "literal", "value": "2", "datatype": "http://www.w3.org/2001/XMLSchema#integer"}
+    },
+    {
+      "brandName": {"type": "literal", "value": "星巴克"},
+      "cnt": {"type": "literal", "value": "1", "datatype": "http://www.w3.org/2001/XMLSchema#integer"}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# Error: 禁止出现循环子类继承（A subClassOf+ A），不依赖显式 a owl:Class 声明；严格在 L2 推理前执行
+SELECT DISTINCT ?class WHERE {
+  ?class rdfs:subClassOf+ ?class .
+  FILTER(isIRI(?class))
+  FILTER(?class != owl:Thing && ?class != owl:Nothing)
+}
+ORDER BY ?class

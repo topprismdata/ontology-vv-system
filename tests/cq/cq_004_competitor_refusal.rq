@@ -1,0 +1,6 @@
+PREFIX prism-outlet: <prism://ontology/outlet/>
+
+# CQ-004: 竞品销量概念无物理实例时触发拒答（ASK 必须为 false）
+ASK WHERE {
+  ?v a prism-outlet:CompetitorSalesVolume .
+}

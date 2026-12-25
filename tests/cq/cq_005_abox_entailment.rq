@@ -1,0 +1,7 @@
+PREFIX prism-core: <prism://ontology/core/>
+
+# CQ-005: 验证 L3 ABox 推理物化（OutletObservation ⊑ Observation 且 observesOutlet ⊑ observesEntity）
+ASK WHERE {
+  <urn:obs:traffic_puxi> a prism-core:Observation ;
+                         prism-core:observesEntity <urn:outlet:myj_01> .
+}

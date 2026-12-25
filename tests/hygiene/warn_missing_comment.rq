@@ -1,0 +1,16 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+# Warning: 建议每个具名非废弃 OWL 类提供非空 rdfs:comment 或 skos:definition 定义
+SELECT DISTINCT ?class WHERE {
+  ?class a owl:Class .
+  FILTER(isIRI(?class))
+  FILTER(?class != owl:Thing && ?class != owl:Nothing)
+  FILTER NOT EXISTS { ?class owl:deprecated true }
+  FILTER NOT EXISTS {
+    ?class rdfs:comment|skos:definition ?doc .
+    FILTER(isLiteral(?doc) && REGEX(STR(?doc), "\\S"))
+  }
+}
+ORDER BY ?class

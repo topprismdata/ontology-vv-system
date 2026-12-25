@@ -1,0 +1,151 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prism-core: <prism://ontology/core/> .
+@prefix prism-outlet: <prism://ontology/outlet/> .
+@prefix prism-insight: <prism://ontology/insight/> .
+@prefix prism-sales: <prism://ontology/sales-visit/> .
+@prefix prism-metric: <prism://ontology/metric/> .
+
+# Metric datatype property declarations for strict OWL 2 DL reasoning
+prism-metric:WeekendTraffic a owl:DatatypeProperty .
+prism-metric:DianpingRating a owl:DatatypeProperty .
+prism-metric:CtripRoomCount a owl:DatatypeProperty .
+prism-metric:CtripStarRating a owl:DatatypeProperty .
+prism-insight:hasAnalysisId a owl:DatatypeProperty .
+
+# 品牌
+<urn:brand:meiyijia> a prism-outlet:Brand ; prism-core:hasName "美宜佳" .
+<urn:brand:luckin> a prism-outlet:Brand ; prism-core:hasName "瑞幸咖啡" .
+<urn:brand:starbucks> a prism-outlet:Brand ; prism-core:hasName "星巴克" .
+
+# 行政区划与销售责任辖区（双轨分离）
+<urn:territory:puxi> a prism-outlet:Territory ; prism-core:hasName "浦西大区" .
+<urn:territory:pudong> a prism-outlet:Territory ; prism-core:hasName "浦东大区" .
+<urn:region:shanghai> a prism-outlet:AdministrativeRegion ; prism-core:hasName "上海城区" .
+<urn:region:jiangsu> a prism-outlet:AdministrativeRegion ; prism-core:hasName "江苏省" .
+
+# 业态
+<urn:channel:catering> a prism-outlet:ChannelType ; prism-core:hasName "餐饮" .
+<urn:channel:grocery> a prism-outlet:ChannelType ; prism-core:hasName "食杂" .
+<urn:channel:lodging> a prism-outlet:ChannelType ; prism-core:hasName "住宿" .
+
+# 场所
+<urn:site:foodstreet_01> a prism-outlet:CommercialSite ; prism-core:hasName "南京西路餐饮街" .
+<urn:site:scenic_buffer> a prism-outlet:CommercialSite ; prism-core:hasName "西湖景区外50米" .
+
+# 网点与观测（依赖 rdfs:subPropertyOf 推理：observesOutlet -> observesEntity）
+<urn:outlet:myj_01> a prism-outlet:Outlet ;
+    prism-core:hasName "美宜佳浦西1号店" ;
+    prism-outlet:belongsToBrand <urn:brand:meiyijia> ;
+    prism-outlet:coveredBySalesTerritory <urn:territory:puxi> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:hasChannelType <urn:channel:grocery> .
+<urn:obs:traffic_puxi> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:myj_01> ;
+    prism-core:hasResultValue 1200 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/MobilityData> ;
+    prism-metric:WeekendTraffic 1200 .
+
+<urn:outlet:myj_pudong> a prism-outlet:Outlet ;
+    prism-core:hasName "美宜佳浦东1号店" ;
+    prism-outlet:belongsToBrand <urn:brand:meiyijia> ;
+    prism-outlet:coveredBySalesTerritory <urn:territory:pudong> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:hasChannelType <urn:channel:grocery> .
+<urn:obs:traffic_pudong> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:myj_pudong> ;
+    prism-core:hasResultValue 800 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/MobilityData> ;
+    prism-metric:WeekendTraffic 800 .
+
+<urn:outlet:js_food_01> a prism-outlet:Outlet ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:jiangsu> ;
+    prism-outlet:hasChannelType <urn:channel:catering> .
+<urn:outlet:js_groc_01> a prism-outlet:Outlet ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:jiangsu> ;
+    prism-outlet:hasChannelType <urn:channel:grocery> .
+
+# 上海餐饮品牌网点
+<urn:outlet:sh_luckin_01> a prism-outlet:Outlet ;
+    prism-core:hasName "瑞幸咖啡南京西路店" ;
+    prism-outlet:belongsToBrand <urn:brand:luckin> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:operatedAtSite <urn:site:foodstreet_01> ;
+    prism-outlet:hasChannelType <urn:channel:catering> .
+<urn:obs:luckin_01> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:sh_luckin_01> ;
+    prism-core:hasResultValue 4.2 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/Dianping> ;
+    prism-metric:DianpingRating 4.2 ;
+    prism-metric:WeekendTraffic 3500 .
+
+<urn:outlet:sh_luckin_02> a prism-outlet:Outlet ;
+    prism-core:hasName "瑞幸咖啡静安寺店" ;
+    prism-outlet:belongsToBrand <urn:brand:luckin> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:operatedAtSite <urn:site:foodstreet_01> ;
+    prism-outlet:hasChannelType <urn:channel:catering> .
+<urn:obs:luckin_02> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:sh_luckin_02> ;
+    prism-core:hasResultValue 4.5 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/Dianping> ;
+    prism-metric:DianpingRating 4.5 ;
+    prism-metric:WeekendTraffic 4200 .
+
+<urn:outlet:sh_sbux_01> a prism-outlet:Outlet ;
+    prism-core:hasName "星巴克烘焙工坊店" ;
+    prism-outlet:belongsToBrand <urn:brand:starbucks> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:operatedAtSite <urn:site:foodstreet_01> ;
+    prism-outlet:hasChannelType <urn:channel:catering> .
+<urn:obs:sbux_01> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:sh_sbux_01> ;
+    prism-core:hasResultValue 4.6 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/Dianping> ;
+    prism-metric:DianpingRating 4.6 ;
+    prism-metric:WeekendTraffic 5000 .
+
+# 背离网点: 高客流低评分
+<urn:outlet:sh_discrepancy_01> a prism-outlet:Outlet ;
+    prism-core:hasName "异动网红快餐店" ;
+    prism-outlet:operatedAtSite <urn:site:foodstreet_01> ;
+    prism-outlet:locatedInAdministrativeRegion <urn:region:shanghai> ;
+    prism-outlet:hasChannelType <urn:channel:catering> .
+<urn:obs:discrepancy> a prism-outlet:OutletObservation ;
+    prism-outlet:observesOutlet <urn:outlet:sh_discrepancy_01> ;
+    prism-core:hasResultValue 2.8 ;
+    prism-core:observedAt "2026-08-01T10:00:00Z"^^xsd:dateTime ;
+    prism-core:hasSource <prism://ontology/source/Dianping> ;
+    prism-metric:DianpingRating 2.8 ;
+    prism-metric:WeekendTraffic 6000 .
+
+# 销售线路与拜访合规样本
+<urn:rep:zhang_yanping> a prism-sales:SalesRep ;
+    prism-core:hasName "张艳平" .
+<urn:route:np0010498> a prism-sales:Route ;
+    prism-core:hasName "增城标杆餐饮线" ;
+    prism-sales:routeBelongsToTerritory <urn:territory:puxi> .
+<urn:visit:plan_001> a prism-sales:VisitPlan ;
+    prism-sales:assignedTo <urn:rep:zhang_yanping> ;
+    prism-sales:onRoute <urn:route:np0010498> ;
+    prism-sales:coversOutlet <urn:outlet:myj_01> ;
+    prism-sales:cadence "F1" .
+<urn:visit:actual_001> a prism-sales:ActualVisit ;
+    prism-sales:visitedBy <urn:rep:zhang_yanping> ;
+    prism-sales:visitOutcome "完成进店陈列检查" .
+<urn:visit:record_001> a prism-sales:VisitRecord ;
+    prism-sales:recordsVisitEvent <urn:visit:actual_001> .
+
+# 洞察包交付物
+<urn:insight:pkg_01> a prism-insight:InsightPackage ;
+    prism-insight:hasAnalysisId "ANALYSIS-CQ-010" ;
+    prism-insight:hasClaim <urn:claim:top20> .
+<urn:claim:top20> a prism-insight:InsightClaim ;
+    prism-core:hasName "上海市餐饮品牌集中度分析主张" .

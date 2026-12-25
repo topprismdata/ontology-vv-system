@@ -1,0 +1,11 @@
+PREFIX prism-core: <prism://ontology/core/>
+PREFIX prism-insight: <prism://ontology/insight/>
+
+# CQ-006: 标准洞察包与分析主张绑定验证
+SELECT ?analysisId ?claimName WHERE {
+  ?pkg a prism-insight:InsightPackage ;
+       prism-insight:hasAnalysisId ?analysisId ;
+       prism-insight:hasClaim ?claim .
+  ?claim prism-core:hasName ?claimName .
+}
+ORDER BY ?analysisId

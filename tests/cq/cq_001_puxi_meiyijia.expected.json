@@ -1,0 +1,9 @@
+{
+  "vars": ["outlet", "name"],
+  "rows": [
+    {
+      "outlet": {"type": "uri", "value": "urn:outlet:myj_01"},
+      "name": {"type": "literal", "value": "美宜佳浦西1号店"}
+    }
+  ]
+}

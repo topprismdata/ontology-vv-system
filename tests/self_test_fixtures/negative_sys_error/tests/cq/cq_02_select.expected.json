@@ -1,0 +1,7 @@
+{
+  "vars": ["o", "name"],
+  "rows": [
+    {"o": {"type": "uri", "value": "urn:outlet:1"}, "name": {"type": "literal", "value": "Blue Bottle"}},
+    {"o": {"type": "uri", "value": "urn:outlet:2"}, "name": {"type": "literal", "value": "Corner Mart"}}
+  ]
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+    <!-- 相对路径以本 catalog 文件所在目录 (imports/) 为基准 -->
+    <!-- 内部自研模块本地映射（TopPrism prism-ontology v0.1.0-rc4，确保离线确定性构建） -->
+    <uri id="PrismCore" name="prism://ontology/core/" uri="../modules/core.ttl"/>
+    <uri id="PrismOutlet" name="prism://ontology/outlet/" uri="../modules/outlet.ttl"/>
+    <uri id="PrismInsight" name="prism://ontology/insight/" uri="../modules/insight-artifact.ttl"/>
+    <uri id="PrismSalesVisit" name="prism://ontology/sales-visit/" uri="../modules/sales-visit.ttl"/>
+
+    <!-- 外部本体只读镜像映射示例（只读镜像存放于 imports/mirrors/，严禁直接修改）： -->
+    <!-- <uri id="ExternalImportExample" name="http://example.org/external/v1" uri="mirrors/external_v1.ttl"/> -->
+</catalog>
