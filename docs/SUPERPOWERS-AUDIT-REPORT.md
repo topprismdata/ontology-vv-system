@@ -1,6 +1,6 @@
 # Ontology V&V Engine v2.0（`prism-ontology 0.1.0-rc4`）Superpowers 审计与验收报告
 
-- **审计对象**：`/Users/ghb/ontology-vv-system`（Git `HEAD = 27b374b`）
+- **审计对象**：`ontology-vv-system`（v2.0 `27b374b` → v2.1 `1338bf0`）
 - **基线本体**：TopPrism [`prism-ontology`](https://github.com/topprismdata/prism-ontology) (`0.1.0-rc4`) — `core.ttl` / `outlet.ttl` / `insight-artifact.ttl` / `sales-visit.ttl` + 5 份 SHACL 约束
 - **验证环境**：Docker `ontology-vv:local`（`eclipse-temurin:17-jre-noble` / `Python 3.12.3` / `Apache Jena 5.2.0` / `ROBOT 1.9.7`），强制 `--network none --hostname localhost` 断网运行
 - **审计历程**：交接包初审（`REVISE`） → v2.0 实现独立复审（`REVISE`） → 终审复核（**`APPROVE` ✅**）
