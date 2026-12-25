@@ -1,4 +1,4 @@
-# 六轮架构自审与 Superpowers 独立评审修订记录
+# 八轮架构自审、Superpowers 评审与 pstack 加固记录
 
 1. **第 1 轮（确定性与离线优先）**：统一收口到单 JVM 工具链（ROBOT + Apache Jena CLI），禁止引入 `pyshacl`/`rdflib` 造成双解析器差异；所有导入强制走 `catalog-v001.xml`。
 2. **第 2 轮（推理机语义陷阱）**：ELK 仅支持 OWL 2 EL 子集，会静默忽略部分 OWL 2 DL 公理；因此核心模块强制跑 HermiT，扩展模块在 PR 期超时降级 ELK 时必须通过 `robot validate-profile --profile EL` 显式统计忽略公理数。
@@ -6,7 +6,13 @@
 4. **第 4 轮（Fail-Closed 退出码与台账）**：明确 `0 / 10 / 20 / 30 / 40 / 99` 退出码契约，失败短路但 `finally` 无条件落盘审计报告与 `manifest.sha256`。
 5. **第 5 轮（自证闭环）**：内置红蓝对抗沙箱自测套件，确保交付前断网容器内全绿。
 6. **第 6 轮（Superpowers 独立评审加固 · v2.0）**：
-   - 修复 C1：`Dockerfile` 升至 `eclipse-temurin:17-jre-noble`（Python 3.12）+ Jena 5.2.0 SHA-512 校验 + 移除 `python3-pip` + 构建期冒烟检查；
-   - 修复 C2/C3：L4 先用 `riot` 合并单文件再调 `shacl validate`，不依赖 Jena 5.2.0 退出码而用 `arq --results=JSON` 解析报告，`triage.py` 同时兼容具名与匿名 `sh:PropertyShape`（支持真实 `prism-ontology` 现有 SHACL）；
-   - 修复 C4：CI 与 Makefile 强制 `--network none`，并在 `run_vv.py` 增加静态 `owl:imports` 白名单离线拦截；
-   - 修复 C5–C10：新增 `vv_config.yaml` 与 `data/snapshot.ttl`，明确 L2 核心/扩展分层与 L3/L4 ABox 推理物化（兼容 `rdfs:subPropertyOf` 如 `observesOutlet ⊑ observesEntity`），补齐 `vv_report.json` 全 Schema、`dist/manifest.sha256`、`build_release.py` 防绕过校验、合法 JSON-LD `@context`、CI `self-test` + `build-release` 闭环，并接入真实 `prism-ontology` (`0.1.0-rc4`) 4 模块 + 5 份 SHACL + Golden CQ。
+   - 镜像升至 `eclipse-temurin:17-jre-noble`（Python 3.12）+ Jena SHA-512 + ROBOT SHA-256 + Log4j2 静音；
+   - L4 单文件合并 + `arq --results=JSON` 解析 + `triage.py` 兼容具名/匿名 `sh:PropertyShape`；
+   - 接入真实 `prism-ontology 0.1.0-rc4`，修闭 `N1`（ELK 降级 `convert` 输出与返回码校验）、`N2`（`owned_namespace_prefixes` 过滤）、`N3`（`subPropertyOf` 与 JSON-LD 契约对齐）。
+7. **第 7 轮（Superpowers 设计与实现评审 · v2.1 L5 文献业务语言审查）**：
+   - 新增独立 L5 层（`literature/` + `pipeline/lit_audit.py` + `pipeline/lit_reviewer.py`），严格隔离 v2.0 产物与 `manifest.sha256`；
+   - 实现有方向否定上下文豁免（不按逗号切句，拦截转折肯定）、页码-引文强绑定校验门（`RAW_PAGE` / `WIKI_CARD` / `PAGE_QUOTE_MISMATCH`）与 8 组 L5 红蓝自测全绿。
+8. **第 8 轮（pstack 工程检查与 5 轮实测自审 · commit `1338bf0`）**：
+   - **Boundary Discipline**：拦截 `OpenAICompatibleReviewer` 非 `http/https` SSRF 协议头；修复 `build_release.py` 工作区外 `--dist-dir` 路径崩溃。
+   - **Fix Root Causes**：清除 `run_vv.py` 静默 `except: pass`；收紧 L4 推理回退仅限 `inconsistent`/`unsatisfiable`（OOM 等崩溃返 `99`）。
+   - **Subtract Before You Add & Unslop**：过滤 `owl:topObjectProperty`/`owl:topDataProperty` 噪音；修正 Markdown 非页码引文 `p.` 误拼；实测通过 5 项 Blast-Radius 探针与双次字节级确定性复验。

@@ -1,4 +1,4 @@
-# Ontology V&V Engine (本体自动化验证与治理系统) — 工程实施规范 v2.0
+# Ontology V&V Engine (本体自动化验证与治理系统) — 工程实施规范 v2.1
 
 ## 1. 任务目标
 构建一个离线优先、确定性、Fail-Closed 的 OWL 本体自动化验证与发版流水线（Phase 1 & Phase 2），并内置 **TopPrism `prism-ontology` (`0.1.0-rc4`)** 作为真实业务本体与验证基线。
@@ -26,15 +26,18 @@ ontology-vv-system/
 ├── shapes/                   # W3C SHACL 闭世界约束（内置 prism-ontology 5 份 SHACL）
 ├── data/
 │   └── snapshot.ttl          # L4 默认实例快照（--mode full 默认输入）
+├── literature/               # L5 本地只读文献库（21 份书/论文卡 + 12 份概念页 + glossary.yaml）
 ├── tests/
 │   ├── hygiene/              # 仿 FIBO 的 SPARQL 卫生测试（error_*.rq, warn_*.rq）
 │   ├── cq/                   # Competency Questions（golden_facts.ttl + *.rq + *.expected.json）
 │   └── self_test_fixtures/   # 流水线红蓝对抗自证夹具（全沙箱隔离，共 12 项场景）
 ├── pipeline/
-│   ├── run_vv.py             # 主调度入口 + 离线导入白名单门控 + 自测沙箱调度
+│   ├── run_vv.py             # L1-L4 主调度入口 + 离线导入白名单门控 + 12 项自测沙箱调度
 │   ├── triage.py             # SHACL 违例归因器（兼容具名与匿名 sh:PropertyShape）
-│   └── build_release.py      # 完整性复验 + 生成 base / full / simple.jsonld + dist/manifest.sha256
-├── reports/                  # 运行审计输出目录（vv_report.json, manifest.sha256, inferred_merged.ttl）
+│   ├── build_release.py      # 完整性复验 + 生成 base / full / simple.jsonld + dist/manifest.sha256
+│   ├── lit_audit.py          # L5 领域文献与业务语言审计主入口（Meta-Hygiene + L5a + BM25 + 8 项自测）
+│   └── lit_reviewer.py       # L5b 可插拔 LLM 审查接口与 4 重强绑定页码-引文校验门
+├── reports/                  # 运行审计输出目录（L1-L4 产物与 L5 literature_* 严格隔离）
 └── dist/                     # 确定性发版产物目录（仅允许通过 L4 Full 门禁后生成）
 ```
 
@@ -47,7 +50,9 @@ ontology-vv-system/
   - `--report-dir <dir>`：审计报告输出目录（默认 `<root>/reports`）
   - `--self-test`：在独立临时沙箱目录中执行全部红蓝对抗自证场景，绝不污染主工作区 `reports/` 与 `dist/`
 - `pipeline/build_release.py`:
-  - `--root <dir>`、`--config <path>`、`--report-dir <dir>`、`--dist-dir <dir>`
+  - `--root <dir>`、`--config <path>`、`--report-dir <dir>`、`--dist-dir <dir>`（支持工作区外输出路径）
+- `pipeline/lit_audit.py`（L5 独立扩展层，详见 `docs/plans/2026-12-25-l5-literature-language-audit-design.md`）:
+  - `--root <dir>`、`--input <path>`（三级回退：`--input` → `reports/inferred_merged.ttl` → `modules/*.ttl`）、`--llm-mode {offline,mock,live}`、`--strict`（遇 L5a `ERROR` 返回退出码 `50`）、`--self-test`（8 组红蓝自测）
 
 ## 5. 四级验证流水线、短路策略与退出码契约（Fail-Closed）
 
@@ -129,7 +134,7 @@ ontology-vv-system/
 防绕过门禁：仅当 `vv_report.json` 中 **`exit_code == 0` 且 `mode == "full"` 且 `L2_reason.elk_fallback == false` 且 `reports/manifest.sha256` 中全部源码/报告哈希重验通过** 时才允许执行（否则拒绝发版并返回退出码 `99`）。输出至 `dist/`：
 1. `ontology-base.ttl`：`robot --catalog <cat> merge --collapse-import-closure false --include-annotations true` 仅合并自有 `modules/*.ttl` 原生公理，并通过 `riot --formatted=TURTLE` 规范化输出。
 2. `ontology-full.ttl`：基于通过校验的 `reports/inferred_merged.ttl` 经 `riot --formatted=TURTLE` 规范化输出（供 GraphDB / Fuseki 加载）。
-3. `ontology-simple.jsonld`：带标准 W3C `@context` 与排序后 `@graph` 数组的合法 JSON-LD（必须通过 `riot --validate`），以 `@type` 区分 `owl:Class`（含 `@id`, `@type`, `label`, `comment`, `parent`）与属性（含 `@id`, `@type`, `label`, `comment`, `domain`, `range`, `subPropertyOf`），并按 `owned_namespace_prefixes` 过滤掉外部桩类，供前端与 AI Agent Prompt 直接消费。
+3. `ontology-simple.jsonld`：带标准 W3C `@context` 与排序后 `@graph` 数组的合法 JSON-LD（必须通过 `riot --validate`），以 `@type` 区分 `owl:Class`（含 `@id`, `@type`, `label`, `comment`, `parent`）与属性（含 `@id`, `@type`, `label`, `comment`, `domain`, `range`, `subPropertyOf`，过滤 `owl:topObjectProperty`/`owl:topDataProperty`），并按 `owned_namespace_prefixes` 过滤掉外部桩类，供前端与 AI Agent Prompt 直接消费。
 
 ## 8. 验收标准（`make docker-test-self` 12 项红蓝对抗自证）
 交付前必须在 `--network none` 断网容器内跑通 `make docker-test-self`，覆盖以下 12 项沙箱隔离场景且全部通过：

@@ -94,6 +94,28 @@
 
 ---
 
-## 五、后续可选微优化（非阻断）
+## 五、v2.1 扩展与 pstack 5 轮工程自审追加验收（commit `853f1da` → `1338bf0`）
+
+### 5.1 L5 领域文献与业务语言审查层验收（Superpowers `APPROVE` · commit `853f1da`）
+- **文献库挂载**：21 份书/论文卡 + 12 份概念页 + 12 条权威术语基线 `literature/glossary.yaml`，Meta-Hygiene 实测 `PASS`（0 断链、0 越界）。
+- **8 组 L5 断网红蓝自测（`make docker-test-lit`）**：**8/8 PASS**（覆盖正向通过、转折肯定/后置否定混用 `rc=50`、含逗号长句否定豁免、文献越界 `rc=50`、4 类 LLM 幻觉全拦截、`PAGE_QUOTE_MISMATCH` 页码错配拒收、合法 `WIKI_CARD` 放行、干净仓库回退）。
+- **`prism-ontology 0.1.0-rc4` 实跑结果**：`make docker-audit-lit-strict` 返回 `0`（86 个自有实体：`ERROR=0`、`WARN=21` 缺注释属性、`INFO=58` 含 48 类缺文献溯源与 10 项权威文献概念覆盖缺口）；v2.0 `reports/manifest.sha256`（32/32 OK）与 `dist/manifest.sha256`（4/4 OK）零干扰。
+
+### 5.2 pstack 5 轮工程实测自审与根因修复（commit `1338bf0`）
+依据 `pstack` 核心原则（`Boundary Discipline`、`Fix Root Causes`、`Subtract Before You Add`、`Blast Radius`、`Prove It Works`、`Unslop`）执行 5 轮实测探针并闭环 6 项根因缺陷：
+1. **SSRF 协议头拦截**：`pipeline/lit_reviewer.py` 限制 `OVV_LLM_API_BASE` 仅允许 `http`/`https`，实测 `file:///etc/passwd` 抛出 `ValueError` 拦截。
+2. **工作区外 `--dist-dir` 兼容**：`pipeline/build_release.py` 修复 `relative_to(root)` 崩溃，支持独立临时目录发版。
+3. **清零静默异常**：移除 `pipeline/run_vv.py` 的 `except Exception: pass`，全仓 5 个 `pipeline/*.py` 经 AST 扫描静默异常归零。
+4. **收紧 L4 推理回退**：`pipeline/run_vv.py` 仅在 `inconsistent`/`unsatisfiable` 时回退 `l4_raw`，OOM 等崩溃直接抛 `99`。
+5. **精简 `subPropertyOf`**：`pipeline/build_release.py` 过滤 `owl:topObjectProperty`/`owl:topDataProperty`（实测 `observesOutlet.subPropertyOf` 仅保留 `['prism://ontology/core/observesEntity']`）。
+6. **修正 Markdown 引用格式**：`pipeline/lit_audit.py` 消除 `p.concept-card` 误拼，并实测通过篡改阻断、L5 与发版双次字节级确定性及 8/8 L5 自测回归。
+
+---
+
+## 六、后续可选演进方向
+- 为 `prism-ontology` 4 个 OWL 模块补齐 `owl:disjointWith` 与缺失的 `owl:DatatypeProperty` 声明，使 HermiT 与 SHACL 反坍缩双重生效。
+- 在具备线上 LLM Key 时，运行 `python3 pipeline/lit_audit.py --llm-mode live` 输出带强引用锚点的业务定义改写建议。
+
+> 注：原 v2.0 备忘中的 `owl:topObjectProperty` / `owl:topDataProperty` 过滤项已在 commit `1338bf0` 中完成。
 
 - `pipeline/build_release.py` 在提取 `rdfs:subPropertyOf` 时，可顺带过滤 `owl:topObjectProperty` / `owl:topDataProperty`（与类过滤 `owl:Thing` 对称），使供 LLM Prompt 消费的 `ontology-simple.jsonld` 更精简。
