@@ -1,0 +1,225 @@
+schema_version: "1.0.0"
+terms:
+  - term_id: "SALES_TERRITORY"
+    canonical_en: "SalesTerritory"
+    canonical_zh: "销售责任辖区"
+    aliases: ["Territory", "Sales Territory", "辖区", "销售辖区", "辖区对齐"]
+    mapped_ontology_iris:
+      - "prism://ontology/outlet/Territory"
+    authoritative_definition: "将客户账户或地理覆盖单元(SCU)及其关联销售活动指派给销售人员或团队的管理责任单元，核心目标是平衡工作量与销售潜力。"
+    required_differentiators:
+      - any_of: ["责任", "管理", "指派", "覆盖", "工作量", "潜力"]
+    forbidden_conflations:
+      - term: "行政区划"
+        allow_when_negated: true
+      - term: "AdministrativeRegion"
+        allow_when_negated: true
+    citations:
+      - key: "zoltners1983-territory-alignment"
+        pages: "2-3"
+      - key: "sales-territory-design-chapter"
+        pages: "3-5"
+
+  - term_id: "ADMINISTRATIVE_REGION"
+    canonical_en: "AdministrativeRegion"
+    canonical_zh: "行政区划区域"
+    aliases: ["Administrative Region", "行政区划", "行政区域", "法定行政区"]
+    mapped_ontology_iris:
+      - "prism://ontology/outlet/AdministrativeRegion"
+    authoritative_definition: "国家法定行政地理区域（省、市、区县、乡镇），具有法定边界与行政编码，仅作为销售覆盖单元(SCU)的地理基底，不等于企业销售辖区。"
+    required_differentiators:
+      - any_of: ["法定", "行政", "边界", "编码"]
+    forbidden_conflations:
+      - term: "销售辖区"
+        allow_when_negated: true
+      - term: "Territory"
+        allow_when_negated: true
+    citations:
+      - key: "zoltners1983-territory-alignment"
+        pages: "2-3"
+
+  - term_id: "COMMERCIAL_OUTLET"
+    canonical_en: "Commercial Outlet"
+    canonical_zh: "商业售点"
+    aliases: ["Outlet", "POS", "售点", "商业网点", "门店"]
+    mapped_ontology_iris:
+      - "prism://ontology/outlet/Outlet"
+    authoritative_definition: "物理世界中从事零售、餐饮、住宿或服务的商业网点门店实体，无论是否建档进入企业 CRM 均客观独立存在。"
+    required_differentiators:
+      - any_of: ["物理", "网点", "门店", "实体", "独立"]
+    forbidden_conflations:
+      - term: "客户账户"
+        allow_when_negated: true
+      - term: "CustomerAccount"
+        allow_when_negated: true
+      - term: "CustomerRole"
+        allow_when_negated: true
+    citations:
+      - key: "stern-marketing-channels"
+        pages: "1-20"
+      - key: "brandidea-pjp-rural"
+        pages: "3-4"
+
+  - term_id: "CUSTOMER_ACCOUNT"
+    canonical_en: "CustomerAccount"
+    canonical_zh: "企业客户账户"
+    aliases: ["Customer Account", "Account", "客户账户", "主数据账户"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/CustomerAccount"
+    authoritative_definition: "企业 CRM/ERP/SFA 系统中建立的客户主数据账户记录，代表物理售点实体，与实体本身及业务角色严格分离。"
+    required_differentiators:
+      - any_of: ["账户", "CRM", "ERP", "SFA", "主数据", "系统"]
+    forbidden_conflations:
+      - term: "CustomerRole"
+        allow_when_negated: true
+    citations:
+      - key: "woodburn-sam-handbook"
+        pages: "1-30"
+      - key: "jpssm2021-digital-selling"
+        pages: "1-10"
+
+  - term_id: "CUSTOMER_ROLE"
+    canonical_en: "CustomerRole"
+    canonical_zh: "客户业务角色"
+    aliases: ["Customer Role", "Buying Role", "客户角色"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/CustomerRole"
+    authoritative_definition: "售点在特定销售、履约或服务业务情境下承担的角色，未服务网点尚未激活此角色。"
+    required_differentiators:
+      - any_of: ["角色", "情境", "承担", "激活"]
+    forbidden_conflations:
+      - term: "物理售点"
+        allow_when_negated: true
+    citations:
+      - key: "kotler-marketing-mgmt-15e"
+        pages: "1-25"
+      - key: "johnston-sf-management-12e"
+        pages: "1-30"
+
+  - term_id: "VISIT_PLAN_PJP"
+    canonical_en: "VisitPlan (Permanent Journey Plan)"
+    canonical_zh: "销售拜访计划 (PJP)"
+    aliases: ["VisitPlan", "PJP", "Beat Plan", "拜访计划", "永久线路计划"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/VisitPlan"
+    authoritative_definition: "为一线销售人员制定的前瞻性按日/周期线路拜访任务计划，以预定义频率覆盖门店，与实际发生的物理拜访事件严格区分。"
+    required_differentiators:
+      - any_of: ["前瞻", "计划", "PJP", "线路", "预期"]
+    forbidden_conflations:
+      - term: "打卡记录"
+        allow_when_negated: true
+      - term: "ActualVisit"
+        allow_when_negated: true
+    citations:
+      - key: "brandidea-pjp-rural"
+        pages: "3-4"
+      - key: "zoltners-sf-design"
+        pages: "180-190"
+
+  - term_id: "ACTUAL_VISIT"
+    canonical_en: "ActualVisit"
+    canonical_zh: "实际拜访物理事件"
+    aliases: ["Actual Visit", "Sales Call", "实际拜访", "进店拜访"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/ActualVisit"
+    authoritative_definition: "销售人员在物理网点实际发生的进店、停留、离店物理事实事件，与前瞻性计划和信息系统打卡记录解耦。"
+    required_differentiators:
+      - any_of: ["物理", "进店", "实际", "事件", "事实"]
+    forbidden_conflations:
+      - term: "VisitPlan"
+        allow_when_negated: true
+      - term: "VisitRecord"
+        allow_when_negated: true
+    citations:
+      - key: "brandidea-pjp-rural"
+        pages: "3-4"
+      - key: "jpssm2008-sfe-framework"
+        pages: "1-10"
+
+  - term_id: "VISIT_RECORD"
+    canonical_en: "VisitRecord"
+    canonical_zh: "拜访打卡记录"
+    aliases: ["Visit Record", "Check-in Record", "SFA Record", "打卡记录"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/VisitRecord"
+    authoritative_definition: "移动 SFA 系统记录的打卡时间、GPS 坐标与陈列照片等信息对象，是对物理拜访的信息表示，存在定位偏移或补卡失真风险。"
+    required_differentiators:
+      - any_of: ["SFA", "打卡", "记录", "信息对象", "GPS"]
+    forbidden_conflations:
+      - term: "ActualVisit"
+        allow_when_negated: true
+    citations:
+      - key: "jpssm2021-digital-selling"
+        pages: "1-12"
+      - key: "salesforce-annual-report"
+        pages: "1-15"
+
+  - term_id: "SALES_ROUTE"
+    canonical_en: "SalesRoute"
+    canonical_zh: "销售拜访责任线路"
+    aliases: ["Route", "Beat", "销售路线", "拜访线路"]
+    mapped_ontology_iris:
+      - "prism://ontology/sales-visit/Route"
+    authoritative_definition: "销售责任辖区下细分的固定拜访路线或 Beat 单元，承载特定的网点拜访序列。"
+    required_differentiators:
+      - any_of: ["线路", "路线", "辖区", "序列", "固定"]
+    forbidden_conflations:
+      - term: "VisitPlan"
+        allow_when_negated: true
+    citations:
+      - key: "brandidea-pjp-rural"
+        pages: "3-4"
+
+  - term_id: "CHANNEL_TYPE"
+    canonical_en: "ChannelType"
+    canonical_zh: "业态渠道分类"
+    aliases: ["Channel Type", "Marketing Channel", "渠道分类", "业态分类"]
+    mapped_ontology_iris:
+      - "prism://ontology/outlet/ChannelType"
+    authoritative_definition: "售点所归属的行业业态与营销渠道分类（餐饮、住宿、食杂等），对齐 W3C SKOS Concept 分类体系。"
+    required_differentiators:
+      - any_of: ["业态", "渠道", "分类", "SKOS"]
+    forbidden_conflations:
+      - term: "Territory"
+        allow_when_negated: true
+    citations:
+      - key: "stern-marketing-channels"
+        pages: "1-25"
+      - key: "ine-omnichannel-cn"
+        pages: "1-20"
+
+  - term_id: "METRIC_DEFINITION"
+    canonical_en: "MetricDefinition"
+    canonical_zh: "受管度量定义"
+    aliases: ["Marketing Metric", "Metric Definition", "受管度量", "指标口径"]
+    mapped_ontology_iris:
+      - "prism://ontology/insight/MetricDefinition"
+    authoritative_definition: "具有明确计算口径（分子、分母、适用有效群体、空间与时间范围）的受管业务指标定义。"
+    required_differentiators:
+      - any_of: ["口径", "分子", "分母", "指标", "度量"]
+    forbidden_conflations:
+      - term: "DerivedEstimate"
+        allow_when_negated: true
+    citations:
+      - key: "farris-marketing-metrics-2e"
+        pages: "1-20"
+
+  - term_id: "DERIVED_ESTIMATE"
+    canonical_en: "DerivedEstimate"
+    canonical_zh: "派生估计"
+    aliases: ["Derived Estimate", "Forecast", "Model Estimate", "派生估计", "推算值"]
+    mapped_ontology_iris:
+      - "prism://ontology/core/DerivedEstimate"
+    authoritative_definition: "基于算法模型或统计公式推导的预测或估计属性，严禁直接等同于客观观测事实。"
+    required_differentiators:
+      - any_of: ["模型", "算法", "公式", "推导", "估计", "预测"]
+    forbidden_conflations:
+      - term: "客观观测"
+        allow_when_negated: true
+      - term: "Observation"
+        allow_when_negated: true
+    citations:
+      - key: "farris-marketing-metrics-2e"
+        pages: "1-20"
+      - key: "darmon2002-ejor-territory-sizing"
+        pages: "1-10"

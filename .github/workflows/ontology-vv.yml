@@ -54,6 +54,17 @@ jobs:
             -v "${{ github.workspace }}:/workspace" \
             ontology-vv:local sh -c "riot --validate dist/ontology-base.ttl dist/ontology-full.ttl dist/ontology-simple.jsonld"
 
+      - name: Run L5 Literature & Business Language Audit (Advisory, Offline)
+        run: |
+          docker run --rm --network none --hostname localhost \
+            -u "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/workspace" \
+            ontology-vv:local make test-lit
+          docker run --rm --network none --hostname localhost \
+            -u "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/workspace" \
+            ontology-vv:local make audit-lit
+
       - name: Upload V&V Audit & Release Artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -64,5 +75,8 @@ jobs:
             reports/manifest.sha256
             reports/inferred_merged.ttl
             reports/shacl_report.ttl
+            reports/literature_audit.json
+            reports/literature_audit.md
+            reports/literature_evidence.json
             dist/
           if-no-files-found: warn
