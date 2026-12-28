@@ -549,13 +549,18 @@ def build_evidence_bundle(
 
     n_docs = len(docs)
     df: Counter[str] = Counter()
-    avgdl = sum(len(d["tokens"]) for d in docs) / n_docs
-    tfs: list[Counter[str]] = []
-    for d in docs:
+    postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    doc_lens = [len(d["tokens"]) for d in docs]
+    avgdl = sum(doc_lens) / n_docs
+    for idx, d in enumerate(docs):
         c = Counter(d["tokens"])
-        tfs.append(c)
-        for tok in c.keys():
+        for tok, freq in c.items():
             df[tok] += 1
+            postings[tok].append((idx, freq))
+    idf_map = {
+        tok: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
+        for tok, freq in df.items()
+    }
 
     iri_to_term = {
         str(iri): t for t in glossary_terms for iri in (t.get("mapped_ontology_iris") or [])
@@ -563,6 +568,8 @@ def build_evidence_bundle(
 
     bundle: dict[str, list[dict[str, Any]]] = {}
     k1, b = 1.5, 0.75
+    k1_plus_1 = k1 + 1.0
+    len_norms = [k1 * (1.0 - b + b * dl / avgdl) for dl in doc_lens]
     for ent in entities:
         q_parts = [ent["local_name"]] + [lb["value"] for lb in ent["labels"]] + ent["comments"]
         preferred_books: set[str] = set()
@@ -575,21 +582,21 @@ def build_evidence_bundle(
         if not q_toks:
             continue
 
+        scores: dict[int, float] = {}
+        for qt in q_toks:
+            post = postings.get(qt)
+            if not post:
+                continue
+            idf = idf_map[qt]
+            for idx, f in post:
+                scores[idx] = scores.get(idx, 0.0) + idf * (f * k1_plus_1) / (f + len_norms[idx])
+
         scored: list[tuple[float, str, int, dict[str, Any]]] = []
-        for idx, d in enumerate(docs):
-            dl = len(d["tokens"])
-            tf_map = tfs[idx]
-            score = 0.0
-            for qt in q_toks:
-                f = tf_map.get(qt, 0)
-                if f == 0:
-                    continue
-                idf = math.log(1.0 + (n_docs - df[qt] + 0.5) / (df[qt] + 0.5))
-                score += idf * (f * (k1 + 1.0)) / (f + k1 * (1.0 - b + b * dl / avgdl))
-            if score > 0:
-                if d["doc_key"] in preferred_books:
-                    score *= 1.35
-                scored.append((-score, d["doc_key"], d["para_idx"], d))
+        for idx, score in scores.items():
+            d = docs[idx]
+            if d["doc_key"] in preferred_books:
+                score *= 1.35
+            scored.append((-score, d["doc_key"], d["para_idx"], d))
 
         scored.sort(key=lambda x: (x[0], x[1], x[2]))
         bundle[ent["iri"]] = [
