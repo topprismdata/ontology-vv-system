@@ -90,66 +90,65 @@ def analyze_shacl_report(
     if not violations_list:
         return 0, len(warnings_list), []
 
-    # 2. Extract shape -> targetClass mappings (direct, named property, implicit, anonymous property)
-    q_direct = """
-    PREFIX sh: <http://www.w3.org/ns/shacl#>
-    SELECT DISTINCT ?shape ?tc WHERE {
-      ?shape sh:targetClass ?tc .
-      FILTER(isIRI(?shape) && isIRI(?tc))
-    }
-    """
-    direct_tc: dict[str, str] = {}
-    for row in run_arq_json([merged_shapes], q_direct).get("results", {}).get("bindings", []):
-        s, tc = _binding_val(row, "shape"), _binding_val(row, "tc")
-        if s and tc:
-            direct_tc[s] = tc
-
-    q_named_prop = """
-    PREFIX sh: <http://www.w3.org/ns/shacl#>
-    SELECT DISTINCT ?nodeShape ?propShape ?tc WHERE {
-      ?nodeShape sh:targetClass ?tc ;
-                 sh:property+ ?propShape .
-      FILTER(isIRI(?nodeShape) && isIRI(?propShape) && isIRI(?tc))
-    }
-    """
-    named_prop_map: dict[str, tuple[str, str]] = {}
-    for row in run_arq_json([merged_shapes], q_named_prop).get("results", {}).get("bindings", []):
-        ns, ps, tc = _binding_val(row, "nodeShape"), _binding_val(row, "propShape"), _binding_val(row, "tc")
-        if ns and ps and tc:
-            named_prop_map[ps] = (ns, tc)
-
-    q_implicit = """
+    # 2. Extract shape -> targetClass mappings in ONE consolidated SPARQL UNION query
+    # (avoids spawning 4 separate Apache Jena `arq` JVM subprocesses on merged_shapes)
+    q_shapes_all = """
     PREFIX sh: <http://www.w3.org/ns/shacl#>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     PREFIX owl: <http://www.w3.org/2002/07/owl#>
-    SELECT DISTINCT ?shape WHERE {
-      ?shape a sh:NodeShape ;
-             a ?ct .
-      FILTER(?ct IN (rdfs:Class, owl:Class) && isIRI(?shape))
+    SELECT DISTINCT ?kind ?nodeShape ?propShape ?tc ?path ?msg WHERE {
+      {
+        ?nodeShape sh:targetClass ?tc .
+        BIND("direct" AS ?kind)
+        FILTER(isIRI(?nodeShape) && isIRI(?tc))
+      }
+      UNION
+      {
+        ?nodeShape sh:targetClass ?tc ;
+                   sh:property+ ?propShape .
+        BIND("named_prop" AS ?kind)
+        FILTER(isIRI(?nodeShape) && isIRI(?propShape) && isIRI(?tc))
+      }
+      UNION
+      {
+        ?nodeShape a sh:NodeShape ;
+                   a ?ct .
+        BIND("implicit" AS ?kind)
+        FILTER(?ct IN (rdfs:Class, owl:Class) && isIRI(?nodeShape))
+      }
+      UNION
+      {
+        ?nodeShape sh:targetClass ?tc ;
+                   sh:property ?p .
+        ?p sh:path ?path .
+        OPTIONAL { ?p sh:message ?msg }
+        BIND("anon_prop" AS ?kind)
+        FILTER(isIRI(?nodeShape) && isIRI(?tc) && isIRI(?path))
+      }
     }
     """
-    implicit_targets: set[str] = {
-        _binding_val(r, "shape")
-        for r in run_arq_json([merged_shapes], q_implicit).get("results", {}).get("bindings", [])
-        if _binding_val(r, "shape")
-    }
+    direct_tc: dict[str, str] = {}
+    named_prop_map: dict[str, tuple[str, str]] = {}
+    implicit_targets: set[str] = set()
+    anon_by_path: dict[str, list[tuple[str, str, str | None]]] = defaultdict(list)
 
-    q_anon_prop = """
-    PREFIX sh: <http://www.w3.org/ns/shacl#>
-    SELECT DISTINCT ?nodeShape ?tc ?path ?msg WHERE {
-      ?nodeShape sh:targetClass ?tc ;
-                 sh:property ?p .
-      ?p sh:path ?path .
-      OPTIONAL { ?p sh:message ?msg }
-      FILTER(isIRI(?nodeShape) && isIRI(?tc) && isIRI(?path))
-    }
-    """
-    anon_prop_candidates: list[tuple[str, str, str, str | None]] = []
-    for row in run_arq_json([merged_shapes], q_anon_prop).get("results", {}).get("bindings", []):
-        ns, tc, path = _binding_val(row, "nodeShape"), _binding_val(row, "tc"), _binding_val(row, "path")
-        msg = _binding_val(row, "msg")
-        if ns and tc and path:
-            anon_prop_candidates.append((ns, tc, path, msg))
+    for row in run_arq_json([merged_shapes], q_shapes_all).get("results", {}).get("bindings", []):
+        kind = _binding_val(row, "kind")
+        ns = _binding_val(row, "nodeShape")
+        tc = _binding_val(row, "tc")
+        if kind == "direct" and ns and tc:
+            direct_tc[ns] = tc
+        elif kind == "named_prop":
+            ps = _binding_val(row, "propShape")
+            if ns and ps and tc:
+                named_prop_map[ps] = (ns, tc)
+        elif kind == "implicit" and ns:
+            implicit_targets.add(ns)
+        elif kind == "anon_prop":
+            path = _binding_val(row, "path")
+            msg = _binding_val(row, "msg")
+            if ns and tc and path:
+                anon_by_path[path].append((ns, tc, msg))
 
     # 3. Build instance -> types (including superclass closure) and class -> instances on reasoned_data
     q_inst = """
@@ -188,17 +187,18 @@ def analyze_shacl_report(
             elif src_shape in implicit_targets:
                 eff_shape, target_cls = src_shape, src_shape
         elif path:
-            # Resolve anonymous inline sh:PropertyShape via path + focusNode class closure (+ message tie-break)
+            # Resolve anonymous inline sh:PropertyShape via path-indexed candidates + focusNode class closure
             ftypes = inst_types.get(focus, set())
+            cands = anon_by_path.get(path, ())
             exact = [
                 (ns, tc)
-                for ns, tc, p, m in anon_prop_candidates
-                if p == path and tc in ftypes and (msg is not None and m == msg)
+                for ns, tc, m in cands
+                if tc in ftypes and (msg is not None and m == msg)
             ]
             fallback = [
                 (ns, tc)
-                for ns, tc, p, _ in anon_prop_candidates
-                if p == path and tc in ftypes
+                for ns, tc, _ in cands
+                if tc in ftypes
             ]
             chosen = sorted(exact)[0] if exact else (sorted(fallback)[0] if fallback else None)
             if chosen:

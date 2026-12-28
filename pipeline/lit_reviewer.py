@@ -132,29 +132,37 @@ class OpenAICompatibleReviewer:
         return parsed.get("findings", []) if isinstance(parsed, dict) else []
 
 
+_WS_RE = re.compile(r"\s+")
+_PP_PREFIX_RE = re.compile(r"(?i)\b(?:pdf\s*)?pp?\.?\s*")
+_PAGE_SPLIT_RE = re.compile(r"[,;/、\s]+")
+_PAGE_RANGE_RE = re.compile(r"(\d+)\s*[-–—]\s*(\d+)")
+_DIGITS_RE = re.compile(r"\d+")
+_PARA_PP_RE = re.compile(r"(?i)(?:pdf\s*)?pp?\.\s*(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,/]\s*\d+)*)")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
 def normalize_text(text: str) -> str:
     """Normalize whitespace and punctuation variance for deterministic quote matching."""
     t = text.replace("\u3000", " ").replace("\u00a0", " ")
-    t = re.sub(r"\s+", " ", t).strip()
-    return t
+    return _WS_RE.sub(" ", t).strip()
 
 
 def parse_page_numbers(page_spec: str) -> set[int]:
     """Parse page anchors such as 'p.2-3', 'PDF p.18-25', '25,31,39', '3' into a set of ints."""
     if not page_spec:
         return set()
-    cleaned = re.sub(r"(?i)\b(?:pdf\s*)?pp?\.?\s*", "", str(page_spec))
+    cleaned = _PP_PREFIX_RE.sub("", str(page_spec))
     pages: set[int] = set()
-    for part in re.split(r"[,;/、\s]+", cleaned):
+    for part in _PAGE_SPLIT_RE.split(cleaned):
         part = part.strip()
         if not part:
             continue
-        m_range = re.fullmatch(r"(\d+)\s*[-–—]\s*(\d+)", part)
+        m_range = _PAGE_RANGE_RE.fullmatch(part)
         if m_range:
             s, e = int(m_range.group(1)), int(m_range.group(2))
             if s <= e and (e - s) <= 200:
                 pages.update(range(s, e + 1))
-        elif re.fullmatch(r"\d+", part):
+        elif _DIGITS_RE.fullmatch(part):
             pages.add(int(part))
     return pages
 
@@ -162,14 +170,14 @@ def parse_page_numbers(page_spec: str) -> set[int]:
 def extract_paragraph_pages(paragraph: str) -> set[int]:
     """Extract all page numbers referenced inside a wiki paragraph (p.N, p.N-M, PDF p.N)."""
     pages: set[int] = set()
-    for m in re.finditer(r"(?i)(?:pdf\s*)?pp?\.\s*(\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,/]\s*\d+)*)", paragraph):
+    for m in _PARA_PP_RE.finditer(paragraph):
         pages.update(parse_page_numbers(m.group(1)))
     return pages
 
 
 def quote_meets_min_length(quote: str) -> bool:
-    compact = re.sub(r"\s+", "", quote)
-    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", compact))
+    compact = _WS_RE.sub("", quote)
+    has_cjk = bool(_CJK_RE.search(compact))
     return len(compact) >= 10 if has_cjk else len(compact) >= 20
 
 
@@ -188,6 +196,29 @@ def validate_l5b_findings(
     """
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
+
+    raw_pages_cache: dict[str, list[str] | None] = {}
+    norm_pages_cache: dict[str, list[str] | None] = {}
+    norm_full_cache: dict[str, str] = {}
+    norm_paras_cache: dict[str, list[tuple[str, set[int]]]] = {}
+
+    def _get_raw_pages(sk: str) -> tuple[list[str] | None, list[str] | None]:
+        if sk not in raw_pages_cache:
+            fp = raw_dir / f"{sk}.txt" if raw_dir else None
+            if fp and fp.is_file():
+                pages = fp.read_text(encoding="utf-8", errors="ignore").split("\f")
+                raw_pages_cache[sk] = pages
+                norm_pages_cache[sk] = [normalize_text(p) for p in pages]
+            else:
+                raw_pages_cache[sk] = None
+                norm_pages_cache[sk] = None
+        return raw_pages_cache[sk], norm_pages_cache[sk]
+
+    def _get_norm_paras(sk: str) -> list[tuple[str, set[int]]]:
+        if sk not in norm_paras_cache:
+            cand = list(books_paragraphs.get(sk, [])) + list(concept_paragraphs_by_book.get(sk, []))
+            norm_paras_cache[sk] = [(normalize_text(p), extract_paragraph_pages(p)) for p in cand]
+        return norm_paras_cache[sk]
 
     for item in raw_findings:
         if not isinstance(item, dict):
@@ -231,27 +262,25 @@ def validate_l5b_findings(
         grounding_level: str | None = None
         quote_found_anywhere = False
 
-        # 4a. Check raw/<key>.txt page window if available
-        if raw_dir and (raw_dir / f"{source_key}.txt").is_file():
-            raw_text = (raw_dir / f"{source_key}.txt").read_text(encoding="utf-8", errors="ignore")
-            raw_pages = raw_text.split("\f")
+        # 4a. Check raw/<key>.txt page window if available (cached per book)
+        raw_pages, norm_pages = _get_raw_pages(source_key)
+        if raw_pages is not None and norm_pages is not None:
             lo = max(1, min(req_pages) - 1)
             hi = min(len(raw_pages), max(req_pages) + 1)
-            window_text = normalize_text(" ".join(raw_pages[lo - 1 : hi]))
+            window_text = " ".join(norm_pages[lo - 1 : hi])
             if norm_quote in window_text:
                 grounding_level = "RAW_PAGE"
-            elif norm_quote in normalize_text(raw_text):
-                quote_found_anywhere = True
-
-        # 4b. Check books/<key>.md and concepts/*.md citing <key> at paragraph level
-        if grounding_level is None:
-            candidate_paras = list(books_paragraphs.get(source_key, [])) + list(
-                concept_paragraphs_by_book.get(source_key, [])
-            )
-            for para in candidate_paras:
-                if norm_quote in normalize_text(para):
+            else:
+                if source_key not in norm_full_cache:
+                    norm_full_cache[source_key] = " ".join(norm_pages)
+                if norm_quote in norm_full_cache[source_key]:
                     quote_found_anywhere = True
-                    para_pages = extract_paragraph_pages(para)
+
+        # 4b. Check books/<key>.md and concepts/*.md citing <key> at paragraph level (cached per book)
+        if grounding_level is None:
+            for norm_para, para_pages in _get_norm_paras(source_key):
+                if norm_quote in norm_para:
+                    quote_found_anywhere = True
                     if para_pages and (para_pages & req_pages):
                         grounding_level = "WIKI_CARD"
                         break
