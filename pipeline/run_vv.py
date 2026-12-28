@@ -363,30 +363,118 @@ def run_pipeline(
 
         # 1.3 Multi-module SPARQL hygiene tests (executed BEFORE reasoning on merged modules/*.ttl)
         owned_prefixes = tuple(cfg.get("owned_namespace_prefixes") or [])
-        for rq in hygiene_files:
-            if not (rq.name.startswith("error_") or rq.name.startswith("warn_")):
-                continue
-            res = run_arq_json(module_files, rq.read_text(encoding="utf-8"))
-            bindings = res.get("results", {}).get("bindings", [])
-            if bindings:
-                vars_list = res.get("head", {}).get("vars", [])
-                entities = sorted(
-                    {
-                        row[vars_list[0]]["value"]
-                        for row in bindings
-                        if vars_list and vars_list[0] in row
-                    }
-                )
-                # Filter non-cycle hygiene rules to owned_namespace_prefixes when configured
-                if owned_prefixes and "circular" not in rq.name:
-                    entities = [e for e in entities if e.startswith(owned_prefixes)]
-                if not entities:
-                    continue
-                entry = {"rule": rq.name, "entities": entities}
-                if rq.name.startswith("error_"):
-                    l1["hygiene_errors"].append(entry)
-                else:
-                    l1["hygiene_warnings"].append(entry)
+
+        def _record_hygiene_rule(rname: str, entities: list[str]) -> None:
+            if owned_prefixes and "circular" not in rname:
+                entities = [e for e in entities if e.startswith(owned_prefixes)]
+            if not entities:
+                return
+            entry = {"rule": rname, "entities": entities}
+            if rname.startswith("error_"):
+                l1["hygiene_errors"].append(entry)
+            else:
+                l1["hygiene_warnings"].append(entry)
+
+        _builtin_hygiene_names = (
+            "error_circular_subclass.rq",
+            "error_missing_label.rq",
+            "warn_missing_comment.rq",
+            "warn_orphan_class.rq",
+        )
+        _active_rq = [rq for rq in hygiene_files if rq.name.startswith("error_") or rq.name.startswith("warn_")]
+        _active_texts = [rq.read_text(encoding="utf-8") for rq in _active_rq]
+        _can_batch_hygiene = (
+            tuple(rq.name for rq in _active_rq) == _builtin_hygiene_names
+            and all("ORDER BY ?class" in txt for txt in _active_texts)
+            and all(
+                kw in _active_texts[i]
+                for i, kw in enumerate((
+                    "rdfs:subClassOf+",
+                    "rdfs:label",
+                    "rdfs:comment|skos:definition",
+                    "owl:equivalentClass",
+                ))
+            )
+        )
+        if _can_batch_hygiene:
+            # Consolidate the 4 built-in hygiene checks into 1 arq JVM startup (4 -> 1).
+            _q_hygiene_union = r"""
+            PREFIX owl: <http://www.w3.org/2002/07/owl#>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT DISTINCT ?rule ?class WHERE {
+              {
+                BIND("error_circular_subclass.rq" AS ?rule)
+                ?class rdfs:subClassOf+ ?class .
+                FILTER(isIRI(?class))
+                FILTER(?class != owl:Thing && ?class != owl:Nothing)
+              }
+              UNION
+              {
+                BIND("error_missing_label.rq" AS ?rule)
+                ?class a owl:Class .
+                FILTER(isIRI(?class))
+                FILTER(?class != owl:Thing && ?class != owl:Nothing)
+                FILTER NOT EXISTS { ?class owl:deprecated true }
+                FILTER NOT EXISTS {
+                  ?class rdfs:label ?label .
+                  FILTER(isLiteral(?label) && REGEX(STR(?label), "\\S"))
+                }
+              }
+              UNION
+              {
+                BIND("warn_missing_comment.rq" AS ?rule)
+                ?class a owl:Class .
+                FILTER(isIRI(?class))
+                FILTER(?class != owl:Thing && ?class != owl:Nothing)
+                FILTER NOT EXISTS { ?class owl:deprecated true }
+                FILTER NOT EXISTS {
+                  ?class rdfs:comment|skos:definition ?doc .
+                  FILTER(isLiteral(?doc) && REGEX(STR(?doc), "\\S"))
+                }
+              }
+              UNION
+              {
+                BIND("warn_orphan_class.rq" AS ?rule)
+                ?class a owl:Class .
+                FILTER(isIRI(?class))
+                FILTER(?class != owl:Thing && ?class != owl:Nothing)
+                FILTER NOT EXISTS { ?class owl:deprecated true }
+                FILTER NOT EXISTS {
+                  ?class rdfs:subClassOf ?parent .
+                  FILTER(isIRI(?parent) && ?parent != ?class)
+                }
+                FILTER NOT EXISTS {
+                  ?class owl:equivalentClass ?eq .
+                  FILTER(?eq != ?class)
+                }
+              }
+            }
+            ORDER BY ?rule ?class
+            """
+            res = run_arq_json(module_files, _q_hygiene_union)
+            by_rule: dict[str, set[str]] = {name: set() for name in _builtin_hygiene_names}
+            for row in res.get("results", {}).get("bindings", []):
+                rname = row.get("rule", {}).get("value", "")
+                cval = row.get("class", {}).get("value", "")
+                if rname in by_rule and cval:
+                    by_rule[rname].add(cval)
+            for rname in _builtin_hygiene_names:
+                _record_hygiene_rule(rname, sorted(by_rule[rname]))
+        else:
+            for rq, rq_text in zip(_active_rq, _active_texts):
+                res = run_arq_json(module_files, rq_text)
+                bindings = res.get("results", {}).get("bindings", [])
+                if bindings:
+                    vars_list = res.get("head", {}).get("vars", [])
+                    entities = sorted(
+                        {
+                            row[vars_list[0]]["value"]
+                            for row in bindings
+                            if vars_list and vars_list[0] in row
+                        }
+                    )
+                    _record_hygiene_rule(rq.name, entities)
 
         if l1["hygiene_errors"]:
             l1["status"] = "FAIL"

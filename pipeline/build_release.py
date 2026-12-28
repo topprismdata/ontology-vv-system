@@ -65,80 +65,78 @@ def build_simple_jsonld(
     owned_prefixes: tuple[str, ...] = (),
 ) -> None:
     """Build a valid W3C JSON-LD flattened class & property dictionary via Jena arq."""
-    q_classes = """
+    # Single UNION query eliminates 1 JVM startup + TTL parse while keeping separate
+    # OWL class and property FILTER branches for OWL 2 punning fidelity.
+    q_combined = """
     PREFIX owl: <http://www.w3.org/2002/07/owl#>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-    SELECT DISTINCT ?id ?label ?comment ?parent WHERE {
-      ?id a owl:Class .
-      FILTER(isIRI(?id) && ?id != owl:Thing && ?id != owl:Nothing)
-      OPTIONAL { ?id rdfs:label ?label }
-      OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
-      OPTIONAL {
-        ?id rdfs:subClassOf ?parent .
-        FILTER(isIRI(?parent) && ?parent != ?id && ?parent != owl:Thing)
+    SELECT DISTINCT ?kind ?id ?ptype ?label ?comment ?parent ?domain ?range ?subProp WHERE {
+      {
+        BIND("class" AS ?kind)
+        ?id a owl:Class .
+        FILTER(isIRI(?id) && ?id != owl:Thing && ?id != owl:Nothing)
+        OPTIONAL { ?id rdfs:label ?label }
+        OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
+        OPTIONAL {
+          ?id rdfs:subClassOf ?parent .
+          FILTER(isIRI(?parent) && ?parent != ?id && ?parent != owl:Thing)
+        }
+      }
+      UNION
+      {
+        BIND("prop" AS ?kind)
+        ?id a ?ptype .
+        FILTER(?ptype IN (owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty))
+        FILTER(isIRI(?id))
+        OPTIONAL { ?id rdfs:label ?label }
+        OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
+        OPTIONAL { ?id rdfs:domain ?domain . FILTER(isIRI(?domain)) }
+        OPTIONAL { ?id rdfs:range ?range . FILTER(isIRI(?range)) }
+        OPTIONAL {
+          ?id rdfs:subPropertyOf ?subProp .
+          FILTER(isIRI(?subProp) && ?subProp != ?id && ?subProp != owl:topObjectProperty && ?subProp != owl:topDataProperty)
+        }
       }
     }
-    ORDER BY ?id
-    """
-    q_props = """
-    PREFIX owl: <http://www.w3.org/2002/07/owl#>
-    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-    SELECT DISTINCT ?id ?ptype ?label ?comment ?domain ?range ?subProp WHERE {
-      ?id a ?ptype .
-      FILTER(?ptype IN (owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty))
-      FILTER(isIRI(?id))
-      OPTIONAL { ?id rdfs:label ?label }
-      OPTIONAL { ?id rdfs:comment|skos:definition ?comment }
-      OPTIONAL { ?id rdfs:domain ?domain . FILTER(isIRI(?domain)) }
-      OPTIONAL { ?id rdfs:range ?range . FILTER(isIRI(?range)) }
-      OPTIONAL {
-        ?id rdfs:subPropertyOf ?subProp .
-        FILTER(isIRI(?subProp) && ?subProp != ?id && ?subProp != owl:topObjectProperty && ?subProp != owl:topDataProperty)
-      }
-    }
-    ORDER BY ?id
+    ORDER BY ?kind ?id
     """
     cls_agg: dict[str, dict[str, set[str]]] = defaultdict(
         lambda: {"label": set(), "comment": set(), "parent": set()}
     )
-    for row in run_arq_json([inferred_ttl], q_classes).get("results", {}).get("bindings", []):
+    prop_agg: dict[str, dict[str, Any]] = {}
+    for row in run_arq_json([inferred_ttl], q_combined).get("results", {}).get("bindings", []):
         cid = row["id"]["value"]
         if owned_prefixes and not cid.startswith(owned_prefixes):
             continue
-        cls_agg[cid]  # ensure key
-        if "label" in row:
-            cls_agg[cid]["label"].add(row["label"]["value"])
-        if "comment" in row:
-            cls_agg[cid]["comment"].add(row["comment"]["value"])
-        if "parent" in row:
-            cls_agg[cid]["parent"].add(row["parent"]["value"])
-
-    prop_agg: dict[str, dict[str, Any]] = {}
-    for row in run_arq_json([inferred_ttl], q_props).get("results", {}).get("bindings", []):
-        pid = row["id"]["value"]
-        if owned_prefixes and not pid.startswith(owned_prefixes):
-            continue
-        if pid not in prop_agg:
-            prop_agg[pid] = {
-                "ptype": row["ptype"]["value"].rsplit("#", 1)[-1],
-                "label": set(),
-                "comment": set(),
-                "domain": set(),
-                "range": set(),
-                "subPropertyOf": set(),
-            }
-        if "label" in row:
-            prop_agg[pid]["label"].add(row["label"]["value"])
-        if "comment" in row:
-            prop_agg[pid]["comment"].add(row["comment"]["value"])
-        if "domain" in row:
-            prop_agg[pid]["domain"].add(row["domain"]["value"])
-        if "range" in row:
-            prop_agg[pid]["range"].add(row["range"]["value"])
-        if "subProp" in row:
-            prop_agg[pid]["subPropertyOf"].add(row["subProp"]["value"])
+        if row.get("kind", {}).get("value") == "class":
+            cls_agg[cid]  # ensure key
+            if "label" in row:
+                cls_agg[cid]["label"].add(row["label"]["value"])
+            if "comment" in row:
+                cls_agg[cid]["comment"].add(row["comment"]["value"])
+            if "parent" in row:
+                cls_agg[cid]["parent"].add(row["parent"]["value"])
+        else:
+            if cid not in prop_agg:
+                prop_agg[cid] = {
+                    "ptype": row["ptype"]["value"].rsplit("#", 1)[-1],
+                    "label": set(),
+                    "comment": set(),
+                    "domain": set(),
+                    "range": set(),
+                    "subPropertyOf": set(),
+                }
+            if "label" in row:
+                prop_agg[cid]["label"].add(row["label"]["value"])
+            if "comment" in row:
+                prop_agg[cid]["comment"].add(row["comment"]["value"])
+            if "domain" in row:
+                prop_agg[cid]["domain"].add(row["domain"]["value"])
+            if "range" in row:
+                prop_agg[cid]["range"].add(row["range"]["value"])
+            if "subProp" in row:
+                prop_agg[cid]["subPropertyOf"].add(row["subProp"]["value"])
 
     graph_items: list[dict[str, Any]] = []
     for cid in sorted(cls_agg.keys()):
