@@ -9,6 +9,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -832,8 +833,10 @@ def run_pipeline(
             print(f"[run_vv] WARNING: Failed persisting audit report/manifest: {persist_exc}", file=sys.stderr)
 
 
-def run_self_tests(repo_root: Path) -> int:
-    """Execute all sandboxed red/blue adversarial self-test scenarios under tests/self_test_fixtures/."""
+def run_self_tests(repo_root: Path, shard_index: int = 0, shard_total: int = 1) -> int:
+    """Execute sandboxed red/blue adversarial self-test scenarios (optionally sharded)."""
+    if shard_total < 1 or not (0 <= shard_index < shard_total):
+        raise ValueError(f"Invalid shard configuration: shard_index={shard_index}, shard_total={shard_total}")
     fixtures_root = (repo_root / "tests" / "self_test_fixtures").resolve()
     shared_hygiene = (repo_root / "tests" / "hygiene").resolve()
 
@@ -977,8 +980,15 @@ def run_self_tests(repo_root: Path) -> int:
                                 detail += f"; missing dist/{fname}"
             return name, ok, detail
 
+    if shard_total > 1:
+        scenarios = scenarios[shard_index::shard_total]
+
     failures: list[str] = []
-    print(f"=== Running Ontology V&V Red/Blue Self-Test Suite ({len(scenarios)} scenarios, 3 workers) ===", flush=True)
+    shard_label = f", shard {shard_index}/{shard_total}" if shard_total > 1 else ""
+    print(
+        f"=== Running Ontology V&V Red/Blue Self-Test Suite ({len(scenarios)} scenarios, 3 workers{shard_label}) ===",
+        flush=True,
+    )
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(_run_one, scenarios))
 
@@ -1000,10 +1010,16 @@ def main() -> int:
     parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--report-dir", type=Path, default=None)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--shard-index", type=int, default=int(os.environ.get("VV_SHARD_INDEX", "0")))
+    parser.add_argument("--shard-total", type=int, default=int(os.environ.get("VV_SHARD_TOTAL", "1")))
     args = parser.parse_args()
 
     if args.self_test:
-        return run_self_tests(args.root.resolve())
+        return run_self_tests(
+            args.root.resolve(),
+            shard_index=args.shard_index,
+            shard_total=args.shard_total,
+        )
 
     rc = run_pipeline(
         root=args.root,
